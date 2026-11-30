@@ -41,6 +41,7 @@ private:
     void updateCamera();
     void followPlayer(sf::Time dt, bool snap);
     void tryOpenDoor();
+    bool tryOpenChest();
 
     sf::RenderWindow window;
     sf::View camera;

@@ -46,16 +46,18 @@ void Game::startGame() {
     const int seed = static_cast<int>(std::time(nullptr));
     map = MapGenerator::generateMap(65, 65, seed);
 
-    const sf::Vector2f mapCenter(static_cast<float>(map.width * TILE_STEP) / 2.f,
-                                 static_cast<float>(map.height * TILE_STEP) / 2.f);
-    if (!prisoner.moveToNearestFreeSpot(mapCenter, map)) {
+    // Apparition près d'un coin
+    const GameMap::SpawnPoint& spawn = map.spawns[0];
+    const sf::Vector2f spawnPos(static_cast<float>(spawn.x * TILE_STEP) + TILE_SIZE / 2.f,
+                                static_cast<float>(spawn.y * TILE_STEP) + TILE_SIZE / 2.f);
+    if (!prisoner.moveToNearestFreeSpot(spawnPos, map)) {
         std::cerr << "No free spot found to spawn the prisoner" << std::endl;
     }
 
     updateCamera();
-    followPlayer(sf::Time::Zero, true); // Snap the camera to the player position at the start of the game
+    followPlayer(sf::Time::Zero, true);
     prisonerView.reset(prisoner.getPosition());
-    prisoner.setWeapon(Weapons::LONG_SWORD);
+    prisoner.setWeapon(-1); // mains nues au départ
     state = GameState::Playing;
 }
 
@@ -72,7 +74,6 @@ void Game::followPlayer(const sf::Time dt, const bool snap) {
     if (snap) {
         cameraCenter = target;
     } else {
-        // Smoothly interpolate the camera position towards the target position
         const float t = 1.f - std::exp(-CAMERA_SMOOTHNESS * dt.asSeconds());
         cameraCenter += (target - cameraCenter) * t;
     }
@@ -141,7 +142,7 @@ void Game::processEvents() {
                         openPause();
                     }
                     else if (event.key.code == sf::Keyboard::E) {
-                        tryOpenDoor();
+                        if (!tryOpenChest()) tryOpenDoor();
                     }
                     else if (event.key.code == sf::Keyboard::Tab) {
                         prisoner.setWeapon((prisoner.getWeapon() + 1) % Weapons::COUNT);
@@ -247,6 +248,7 @@ void Game::render() {
 
 namespace {
     constexpr float DOOR_REACH = TILE_STEP * 1.2f;
+    constexpr float CHEST_REACH = TILE_STEP * 1.2f;
 
     bool sameTexture(const GameMap::Tile& a, const GameMap::Tile& b) {
         return a.texture.col == b.texture.col && a.texture.row == b.texture.row;
@@ -295,4 +297,48 @@ void Game::tryOpenDoor() {
     }
 
     MapGenerator::buildCellCollision(map, doorX, doorY);
+}
+
+
+bool Game::tryOpenChest() {
+    const sf::Vector2f pos = prisoner.getPosition();
+
+    // Le coffre fermé le plus proche
+    GameMap::Chest* nearest = nullptr;
+    float bestDistance = CHEST_REACH * CHEST_REACH;
+
+    for (GameMap::Chest& chest : map.chests) {
+        if (chest.opened) continue;
+
+        // Centre du coffre en pixels
+        const float chestX = static_cast<float>(chest.x * TILE_STEP) + TILE_SIZE / 2.f;
+        const float chestY = static_cast<float>(chest.y * TILE_STEP) + TILE_SIZE / 2.f;
+
+        const float dx = chestX - pos.x;
+        const float dy = chestY - pos.y;
+        const float distance = dx * dx + dy * dy;
+
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            nearest = &chest;
+        }
+    }
+
+    if (nearest == nullptr) return false;
+
+    // Changer l'image : fermé -> ouvert
+    for (GameMap::Tile& tile : map.cells[nearest->y][nearest->x].layers) {
+        if (sameTexture(tile, Tiles::OBJECT_CLOSED_CHEST)) {
+            tile.texture = Tiles::OBJECT_OPEN_CHEST.texture;
+        }
+    }
+
+    // Prendre l'arme
+    nearest->opened = true;
+    prisoner.setWeapon(nearest->weapon);
+
+    // Collision du coffre ouvert
+    MapGenerator::buildCellCollision(map, nearest->x, nearest->y);
+
+    return true;
 }

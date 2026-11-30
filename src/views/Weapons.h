@@ -1,12 +1,8 @@
 #ifndef OGNENNYOSTROV_WEAPONS_H
 #define OGNENNYOSTROV_WEAPONS_H
+#include "models/items/Weapon.h"
 
 namespace Weapons {
-    enum Id {
-        DAGGER, SHORT_SWORD, LONG_SWORD, SHORT_SPEAR, SPEAR, CROSSBOW, BOW, ARROW,
-        SMALL_DOUBLE_AXE, DOUBLE_AXE, BATTLE_AXE, AXE, HAMMER, MACE, SHIELD, SHIELD_2,
-        COUNT
-    };
 
     struct Sprite {
         int col;
