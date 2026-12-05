@@ -10,6 +10,8 @@ namespace Hitbox {
     };
 
     bool circleTouchesPolygon(sf::Vector2f center, float radius, const Polygon& polygon);
+
+    float rayDistance(sf::Vector2f origin, sf::Vector2f direction, float maxDistance, const Polygon& polygon);
 }
 
 #endif // OGNENNYOSTROV_HITBOX_H

@@ -4,13 +4,10 @@
 #include <SFML/System/Vector2.hpp>
 #include <SFML/System/Time.hpp>
 #include "models/map/Tile.h"
+#include "models/weapons/Weapons.h"
 #include <vector>
 
 class Prisoner {
-    // TODO : name, health, STARTING_HEALTH, facing (direction regardee),
-    //        kills, attackCooldown (temps avant de pouvoir reattaquer/tirer),
-    //        weapon, ammo, currentState, openingTimer (ouverture caisse),
-    //        revealedTimer (temps ou tu es visible), phantomTimer (temps ou tu ne peux pas etre repere)
 public:
     explicit Prisoner(sf::Vector2f position);
 
@@ -18,8 +15,32 @@ public:
     void setAimDirection(sf::Vector2f newAimDirection);
     void update(sf::Time dt, const Map& map);
     bool moveToNearestFreeSpot(sf::Vector2f target, const Map& map);
-    int getWeapon() const { return weapon; }
-    void setWeapon(const int w) { weapon = w; }
+    [[nodiscard]] int getWeapon() const { return weapon; }   // index in Weapons::ALL, -1 = bare hands
+    void setWeapon(int w);
+    [[nodiscard]] const Weapons::Weapon* getWeaponType() const;   // nullptr = bare hands
+
+    void setTrigger(bool held);
+    [[nodiscard]] bool wantsToFire() const;   // held (automatic) or freshly pressed
+    [[nodiscard]] bool canFire() const;       // no cooldown, no reload, ammo left
+    void onFired();
+    void onDetonated(float cooldown);         // C4: no ammo used
+    void startReload();
+
+    [[nodiscard]] int getAmmo() const { return weaponState.ammo; }
+    [[nodiscard]] bool isReloading() const { return weaponState.reload > 0.f; }
+    [[nodiscard]] float getReloadProgress() const;   // 0..1
+    [[nodiscard]] float getShotAge() const { return shotAge; }       // seconds since the last attack
+    [[nodiscard]] int getShotCount() const { return shotCount; }
+    [[nodiscard]] bool isTriggerHeld() const { return triggerHeld; }
+    [[nodiscard]] float getAimDistance() const { return aimDistance; }   // player -> mouse (px)
+
+    // Distance (px) to the first wall in the aim direction, WALL_PROBE_LENGTH if none
+    [[nodiscard]] float getWallDistance() const { return wallDistance; }
+
+    static constexpr float WALL_PROBE_LENGTH = 260.f;   // longer than the longest weapon
+
+    // Distance (px) to the first obstacle along `direction` (length 1), `maxDistance` if none
+    static float castRay(sf::Vector2f origin, sf::Vector2f direction, float maxDistance, const Map& map);
 
     [[nodiscard]] const sf::Vector2f& getPosition() const;
     [[nodiscard]] const sf::Vector2f& getAimDirection() const;
@@ -27,8 +48,12 @@ public:
 
 private:
     static constexpr float HITBOX_RADIUS = 30.f; // 60 px
+    static constexpr float WALL_PROBE_SPREAD = 15.f; // px between the 3 wall rays
 
     static bool canStandAt(sf::Vector2f pos, const Map& map);
+
+    void updateWallDistance(const Map& map);
+    void updateWeapon(float seconds);
 
     static sf::Vector2f cellCenter(int cellX, int cellY);
     [[nodiscard]] bool canStandInCell(int cellX, int cellY, const Map& map) const;
@@ -40,6 +65,17 @@ private:
     sf::Vector2f aimDirection{0.f, 1.f};
     float speed = 400.f;
     int weapon = -1;   // -1 = mains nues
+    float wallDistance = WALL_PROBE_LENGTH;
+
+    static constexpr float NO_SHOT_YET = 100.f;   // shotAge when nothing was fired
+
+    Weapons::WeaponState weaponState;
+    bool triggerHeld = false;
+    bool triggerPressed = false;     // pressed and not used yet
+    float reloadDuration = 0.f;
+    float shotAge = NO_SHOT_YET;
+    int shotCount = 0;
+    float aimDistance = 0.f;
     int health = 100;
 };
 

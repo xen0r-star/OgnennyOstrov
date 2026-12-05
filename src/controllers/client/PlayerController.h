@@ -8,8 +8,12 @@
 
 class PlayerController {
 public:
-  static void update(Prisoner& prisoner, const sf::RenderWindow& window, const sf::View& camera);
-};
+  void update(Prisoner& prisoner, const sf::RenderWindow& window, const sf::View& camera);
 
+  void disarm() { triggerArmed = false; }   // the click on Play / Resume must not be a shot
+
+private:
+  bool triggerArmed = false;
+};
 
 #endif //PLAYERCONTROLLER_H
