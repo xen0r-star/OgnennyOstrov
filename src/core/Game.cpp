@@ -33,6 +33,14 @@ Game::Game() {
 
     window.setVerticalSyncEnabled(true);
 
+    // Icon of the window and of the taskbar (the icon of the .exe file is set in CMakeLists.txt)
+    sf::Image icon;
+    if (icon.loadFromFile("assets/textures/icon.png")) {
+        window.setIcon(icon.getSize().x, icon.getSize().y, icon.getPixelsPtr());
+    } else {
+        std::cerr << "Cannot load assets/textures/icon.png" << std::endl;
+    }
+
     if (!arrowCursor.loadFromSystem(sf::Cursor::Arrow)) std::cerr << "Cannot load the arrow cursor" << std::endl;
     if (!handCursor.loadFromSystem(sf::Cursor::Hand))   std::cerr << "Cannot load the hand cursor" << std::endl;
 
@@ -498,4 +506,4 @@ void Game::tryOpenDoor() {
     }
 
     MapGenerator::buildCellCollision(map, doorX, doorY);
-}
+}
