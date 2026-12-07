@@ -76,6 +76,10 @@ public:
     void update(sf::Time dt, Prisoner& prisoner, const Map& map, const Geometry& geometry);
     sf::Vector2f shakeOffset();   // camera shake near explosions
 
+    // Projectiles that touch this circle hit it: they disappear (rockets explode)
+    // Returns the damage they do
+    float hitCharacter(sf::Vector2f center, float radius);
+
     [[nodiscard]] const std::vector<Projectile>& projectiles() const { return projectileList; }
     [[nodiscard]] const std::vector<Effect>& effects() const { return effectList; }
     [[nodiscard]] const std::vector<Placed>& placed() const { return placedList; }

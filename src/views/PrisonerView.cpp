@@ -154,9 +154,9 @@ namespace {
     };
 }
 
-PrisonerView::PrisonerView() {
-    if (!texture.loadFromFile("assets/textures/player.png")) {
-        std::cerr << "Could not load assets/textures/player.png" << std::endl;
+PrisonerView::PrisonerView(const std::string& texturePath) {
+    if (!texture.loadFromFile(texturePath)) {
+        std::cerr << "Could not load " << texturePath << std::endl;
     }
 
     texture.setSmooth(true);

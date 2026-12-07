@@ -50,11 +50,15 @@ void Game::startGame() {
     const int seed = static_cast<int>(std::time(nullptr));
     map = MapGenerator::generateMap(65, 65, seed);
 
+    prisoner = Prisoner({0.f, 0.f});   // new prisoner: full health
+
     const sf::Vector2f mapCenter(static_cast<float>(map.width * TILE_STEP) / 2.f,
                                  static_cast<float>(map.height * TILE_STEP) / 2.f);
     if (!prisoner.moveToNearestFreeSpot(mapCenter, map)) {
         std::cerr << "No free spot found to spawn the prisoner" << std::endl;
     }
+
+    spawnGuards(mapCenter, seed);
 
     updateCamera();
     followPlayer(sf::Time::Zero, true); // Snap the camera to the player position at the start of the game
@@ -197,6 +201,110 @@ namespace {
         geometry.blocked = needsRoom && WeaponAtlas::isBlocked(*sprite, prisoner.getWallDistance());
         return geometry;
     }
+
+    constexpr int GUARD_COUNT = 3;
+    constexpr float GUARD_SPAWN_DISTANCE = 8.f * TILE_STEP;   // distance between the player and the guards at the start
+
+    float length(const sf::Vector2f v) { return std::sqrt(v.x * v.x + v.y * v.y); }
+
+    // Two characters must not overlap: we push them away from each other
+    void separate(Prisoner& a, Prisoner& b, const Map& map) {
+        const sf::Vector2f d = b.getPosition() - a.getPosition();
+        const float distance = length(d);
+        const float minDistance = Prisoner::getRadius() * 2.f;
+        if (distance >= minDistance) return;   // they don't touch
+
+        const sf::Vector2f normal = distance > 0.001f ? d / distance : sf::Vector2f(1.f, 0.f);
+        const float overlap = minDistance - distance;
+
+        const sf::Vector2f moved = a.pushBy(-normal * (overlap / 2.f), map);
+        b.pushBy(normal * (overlap - length(moved)), map);   // b does what a could not do (a against a wall)
+    }
+
+    // Is the target inside the blow? (in reach and in the angle of the swing)
+    bool meleeTouches(const Combat::MeleeHit& hit, const Prisoner& target) {
+        const sf::Vector2f toTarget = target.getPosition() - hit.origin;
+        const float distance = length(toTarget);
+        if (distance > hit.reach + Prisoner::getRadius()) return false;   // too far
+        if (distance < 1.f) return true;
+
+        constexpr float DEG_TO_RAD = 3.14159265f / 180.f;
+        const float halfArc = std::max(hit.arc, 30.f) / 2.f;   // a stab (arc 0) still covers 30 degrees
+        const sf::Vector2f direction = toTarget / distance;
+        return direction.x * hit.direction.x + direction.y * hit.direction.y >= std::cos(halfArc * DEG_TO_RAD);
+    }
+
+    // Damage done this frame to the target by the blows and explosions of a Combat
+    float areaDamage(const Combat& combat, const Prisoner& target) {
+        float damage = 0.f;
+        for (const Combat::MeleeHit& hit : combat.meleeHits()) {
+            if (meleeTouches(hit, target)) damage += hit.damage;
+        }
+        for (const Combat::Blast& blast : combat.blasts()) {
+            if (length(target.getPosition() - blast.position) < blast.radius + Prisoner::getRadius()) damage += blast.damage;
+        }
+        return damage;
+    }
+}
+
+// The guards appear on a circle around `around`
+void Game::spawnGuards(const sf::Vector2f around, const int seed) {
+    guards.clear();
+    std::mt19937 rng(seed);
+    std::uniform_real_distribution<float> randomAngle(0.f, 6.2832f);
+
+    for (int i = 0; i < GUARD_COUNT; ++i) {
+        Guard guard{Bot(static_cast<unsigned int>(seed) + i + 1), PrisonerView("assets/textures/bot.png"), Combat()};
+
+        const float angle = randomAngle(rng);
+        const sf::Vector2f spot = around + sf::Vector2f(std::cos(angle), std::sin(angle)) * GUARD_SPAWN_DISTANCE;
+        guard.bot.getBody().moveToNearestFreeSpot(spot, map);
+        guard.view.reset(guard.bot.getBody().getPosition());
+
+        guards.push_back(guard);
+    }
+}
+
+// A guard that is hit loses health and knows where the shot comes from
+void Game::hurtGuard(Guard& guard, const float damage) {
+    if (damage <= 0.f) return;
+    guard.bot.getBody().takeDamage(damage);
+    guard.bot.alert(prisoner.getPosition());
+}
+
+void Game::updateGuards(const sf::Time deltaTime) {
+    // 1. Each guard thinks, moves and shoots
+    for (Guard& guard : guards) {
+        Prisoner& body = guard.bot.getBody();
+        guard.bot.update(deltaTime, prisoner, map);
+        guard.combat.update(deltaTime, body, map, weaponGeometry(body));
+        guard.view.update(deltaTime, body, body.isHidden(map));
+    }
+
+    // 2. Bullets that touch someone: player -> guards, guards -> player
+    for (Guard& guard : guards) {
+        hurtGuard(guard, combat.hitCharacter(guard.bot.getBody().getPosition(), Prisoner::getRadius()));
+        prisoner.takeDamage(guard.combat.hitCharacter(prisoner.getPosition(), Prisoner::getRadius()));
+    }
+
+    // 3. Melee blows and explosions of this frame (after 2: a rocket that hits someone explodes in 2)
+    for (Guard& guard : guards) {
+        hurtGuard(guard, areaDamage(combat, guard.bot.getBody()));
+        prisoner.takeDamage(areaDamage(guard.combat, prisoner));
+    }
+
+    // 4. Nobody overlaps: player <-> guards, then guards <-> guards
+    for (std::size_t i = 0; i < guards.size(); ++i) {
+        separate(prisoner, guards[i].bot.getBody(), map);
+        for (std::size_t j = i + 1; j < guards.size(); ++j) {
+            separate(guards[i].bot.getBody(), guards[j].bot.getBody(), map);
+        }
+    }
+
+    // 5. Dead guards disappear
+    guards.erase(std::remove_if(guards.begin(), guards.end(),
+                                [](const Guard& guard) { return guard.bot.getBody().isDead(); }),
+                 guards.end());
 }
 
 void Game::update(sf::Time deltaTime) {
@@ -210,6 +318,14 @@ void Game::update(sf::Time deltaTime) {
         playerController.update(prisoner, window, camera);
         prisoner.update(deltaTime, map);
         combat.update(deltaTime, prisoner, map, weaponGeometry(prisoner));
+        updateGuards(deltaTime);
+
+        if (prisoner.isDead()) {   // dead: back to the menu
+            state = GameState::Menu;
+            resetScreenView();
+            return;
+        }
+
         followPlayer(deltaTime, false); // Smoothly follow the player
         prisonerView.update(deltaTime, prisoner, prisoner.isHidden(map));
         combatView.update(deltaTime);
@@ -228,9 +344,18 @@ void Game::drawWorld() {
     window.setView(camera);
 
     mapView.drawGround(window, map);
-    combatView.drawGround(window, combat, prisonerView.getWeaponTexture(), prisonerView.getWeaponTexelScale());
+    const sf::Texture& weapons = prisonerView.getWeaponTexture();
+    const float texelScale = prisonerView.getWeaponTexelScale();
+
+    // Below the characters (scorch marks, mines...), then the characters, then above them (bullets, explosions...)
+    combatView.drawGround(window, combat, weapons, texelScale);
+    for (const Guard& guard : guards) combatView.drawGround(window, guard.combat, weapons, texelScale);
+
+    for (const Guard& guard : guards) guard.view.draw(window, guard.bot.getBody(), 0);
     prisonerView.draw(window, prisoner, settings.character);
-    combatView.drawAir(window, combat, prisonerView.getWeaponTexture(), prisonerView.getWeaponTexelScale());
+
+    combatView.drawAir(window, combat, weapons, texelScale);
+    for (const Guard& guard : guards) combatView.drawAir(window, guard.combat, weapons, texelScale);
     mapView.drawOverlay(window, map);
     fogView.draw(window, prisoner.getPosition());
 }
@@ -240,6 +365,9 @@ void Game::drawHud() {
     resetScreenView();
     const sf::Vector2f c = windowCenter(window);
     const float bottom = c.y + 600.f;
+
+    drawText(window, font, "PV : " + std::to_string(static_cast<int>(std::ceil(prisoner.getHealth()))), 30,
+             c.x, bottom - 140.f, PARCHMENT, 3.f);
 
     const Weapons::Weapon* weapon = prisoner.getWeaponType();
     drawText(window, font, weapon != nullptr ? weapon->name : "Mains nues", 34, c.x, bottom - 100.f, PARCHMENT, 4.f);
@@ -349,4 +477,4 @@ void Game::tryOpenDoor() {
     }
 
     MapGenerator::buildCellCollision(map, doorX, doorY);
-}
+}
