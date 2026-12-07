@@ -352,6 +352,7 @@ void Game::drawWorld() {
     for (const Guard& guard : guards) combatView.drawGround(window, guard.combat, weapons, texelScale);
 
     for (const Guard& guard : guards) guard.view.draw(window, guard.bot.getBody(), 0);
+    for (const Guard& guard : guards) drawGuardHealth(guard);
     prisonerView.draw(window, prisoner, settings.character);
 
     combatView.drawAir(window, combat, weapons, texelScale);
@@ -360,14 +361,34 @@ void Game::drawWorld() {
     fogView.draw(window, prisoner.getPosition());
 }
 
+// Small health bar above a guard, only once he is hurt
+void Game::drawGuardHealth(const Guard& guard) {
+    const Prisoner& body = guard.bot.getBody();
+    if (body.getHealth() >= Prisoner::MAX_HEALTH) return;
+
+    constexpr float WIDTH = 70.f;
+    constexpr float HEIGHT = 9.f;
+    const sf::Vector2f position = body.getPosition();
+    const float y = position.y - Prisoner::getRadius() - 30.f;   // above his head
+
+    drawHealthBar(window, position.x - WIDTH / 2.f, y, WIDTH, HEIGHT, body.getHealth() / Prisoner::MAX_HEALTH);
+}
+
 // Test HUD : weapon, ammo and controls
 void Game::drawHud() {
     resetScreenView();
     const sf::Vector2f c = windowCenter(window);
     const float bottom = c.y + 600.f;
 
-    drawText(window, font, "PV : " + std::to_string(static_cast<int>(std::ceil(prisoner.getHealth()))), 30,
-             c.x, bottom - 140.f, PARCHMENT, 3.f);
+    // Health bar, with "75 / 100" written on it
+    constexpr float BAR_WIDTH = 400.f;
+    constexpr float BAR_HEIGHT = 28.f;
+    const float barY = bottom - 155.f;
+    drawHealthBar(window, c.x - BAR_WIDTH / 2.f, barY, BAR_WIDTH, BAR_HEIGHT, prisoner.getHealth() / Prisoner::MAX_HEALTH);
+
+    const std::string health = std::to_string(static_cast<int>(std::ceil(prisoner.getHealth()))) + " / " +
+                               std::to_string(static_cast<int>(Prisoner::MAX_HEALTH));
+    drawText(window, font, health, 22, c.x, barY + BAR_HEIGHT / 2.f, PARCHMENT, 2.f);
 
     const Weapons::Weapon* weapon = prisoner.getWeaponType();
     drawText(window, font, weapon != nullptr ? weapon->name : "Mains nues", 34, c.x, bottom - 100.f, PARCHMENT, 4.f);
