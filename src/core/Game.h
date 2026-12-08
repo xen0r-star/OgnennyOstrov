@@ -46,6 +46,7 @@ private:
     void render();
     void drawWorld();
     void drawHud();
+    void drawGuardHealth(const Guard& guard);
 
     void startGame();
     void resetScreenView();

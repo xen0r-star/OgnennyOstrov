@@ -52,6 +52,7 @@ public:
     sf::Vector2f pushBy(sf::Vector2f offset, const Map& map);
 
     // Health
+    static constexpr float MAX_HEALTH = 100.f;
     void takeDamage(float amount);
     [[nodiscard]] float getHealth() const { return health; }
     [[nodiscard]] bool isDead() const { return health <= 0.f; }
@@ -84,7 +85,7 @@ private:
     float shotAge = NO_SHOT_YET;
     int shotCount = 0;
     float aimDistance = 0.f;
-    float health = 100.f;
+    float health = MAX_HEALTH;
 };
 
 #endif // OGNENNYOSTROV_PRISONER_H

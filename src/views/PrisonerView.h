@@ -8,8 +8,6 @@
 
 namespace WeaponAtlas { struct Sprite; }
 
-namespace WeaponAtlas { struct Sprite; }
-
 class PrisonerView {
 public:
     explicit PrisonerView(const std::string& texturePath = "assets/textures/player.png");
