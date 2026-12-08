@@ -88,4 +88,4 @@ private:
     float health = MAX_HEALTH;
 };
 
-#endif // OGNENNYOSTROV_PRISONER_H
+#endif // OGNENNYOSTROV_PRISONER_H

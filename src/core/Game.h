@@ -90,4 +90,4 @@ private:
     std::vector<Guard> guards;
 };
 
-#endif // GAME_H
+#endif // GAME_H

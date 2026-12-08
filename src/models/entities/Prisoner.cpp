@@ -326,4 +326,4 @@ bool Prisoner::isHidden(const Map& map) const {
         }
     }
     return false;
-}
+}

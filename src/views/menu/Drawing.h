@@ -154,4 +154,4 @@ inline void drawBrightnessVeil(sf::RenderWindow& window, const int brightness) {
     window.setView(gameView);
 }
 
-#endif //OGNENNYOSTROV_DRAWING_H
+#endif //OGNENNYOSTROV_DRAWING_H
