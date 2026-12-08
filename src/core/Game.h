@@ -14,14 +14,24 @@
 #include "views/FogView.h"
 
 #include "controllers/client/PlayerController.h"
+#include "models/entities/Bot.h"
 #include "models/entities/Prisoner.h"
 #include "models/weapons/Combat.h"
+
+#include <vector>
 
 enum class GameState {
     Menu,
     Options,
     Playing,
     Paused
+};
+
+// A guard = his brain and body (Bot), his drawing (PrisonerView) and what his gun fires (Combat)
+struct Guard {
+    Bot bot;
+    PrisonerView view;
+    Combat combat;
 };
 
 class Game {
@@ -44,6 +54,9 @@ private:
     void updateCamera();
     void followPlayer(sf::Time dt, bool snap);
     void tryOpenDoor();
+    void spawnGuards(sf::Vector2f around, int seed);
+    void updateGuards(sf::Time deltaTime);
+    void hurtGuard(Guard& guard, float damage);
 
     sf::RenderWindow window;
     sf::View camera;
@@ -72,6 +85,8 @@ private:
     CombatView combatView;
     FogView fogView;
     PlayerController playerController;
+
+    std::vector<Guard> guards;
 };
 
 #endif // GAME_H

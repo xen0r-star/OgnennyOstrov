@@ -232,6 +232,30 @@ void Combat::spawnShots(const Prisoner& prisoner, const Weapons::Weapon& weapon,
     }
 }
 
+float Combat::hitCharacter(const sf::Vector2f center, const float radius) {
+    float damage = 0.f;
+
+    for (std::size_t i = 0; i < projectileList.size();) {
+        const Projectile& p = projectileList[i];
+
+        const bool canHit = p.style == Style::Bullet || p.style == Style::Pellets || p.style == Style::Flame ||
+                            p.style == Style::Rocket || p.style == Style::Grenade;
+
+        if (!canHit || lengthOf(p.position - center) > radius) {
+            ++i;
+            continue;
+        }
+
+        if (p.style == Style::Rocket || p.style == Style::Grenade) {
+            explode(p.position, p.blast, p.damage);   // the blast does the damage
+        } else {
+            damage += p.damage;
+        }
+        projectileList.erase(projectileList.begin() + static_cast<std::ptrdiff_t>(i));
+    }
+    return damage;
+}
+
 void Combat::updateProjectiles(const float seconds, const Map& map) {
     for (std::size_t i = 0; i < projectileList.size();) {
         Projectile& p = projectileList[i];

@@ -63,6 +63,7 @@ void Prisoner::onFired() {
     if (type == nullptr) return;
 
     if (type->magazine > 0) --weaponState.ammo;
+    // Added, not replaced: keeps the time passed since the cooldown ended, so the fire rate does not depend on the FPS
     weaponState.cooldown += 1.f / std::max(type->fireRate, 0.01f);
     triggerPressed = false;
     shotAge = 0.f;
@@ -161,6 +162,25 @@ void Prisoner::updateWallDistance(const Map& map) {
     wallDistance = nearest;
 }
 
+
+// Moves the prisoner by "offset" without entering a wall. Returns how much he really moved.
+sf::Vector2f Prisoner::pushBy(const sf::Vector2f offset, const Map& map) {
+    const sf::Vector2f start = position;
+
+    sf::Vector2f next = position;
+    next.x += offset.x;
+    if (canStandAt(next, map)) position.x = next.x;
+
+    next = position;
+    next.y += offset.y;
+    if (canStandAt(next, map)) position.y = next.y;
+
+    return position - start;
+}
+
+void Prisoner::takeDamage(const float amount) {
+    health = std::max(0.f, health - amount);
+}
 
 bool Prisoner::canStandAt(const sf::Vector2f pos, const Map& map) {
     // Outside of the map: forbidden

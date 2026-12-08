@@ -46,11 +46,19 @@ public:
     [[nodiscard]] const sf::Vector2f& getAimDirection() const;
     [[nodiscard]] bool isHidden(const Map& map) const;
 
+    // Collisions between characters
+    static constexpr float getRadius() { return HITBOX_RADIUS; }
+    static bool canStandAt(sf::Vector2f pos, const Map& map);
+    sf::Vector2f pushBy(sf::Vector2f offset, const Map& map);
+
+    // Health
+    void takeDamage(float amount);
+    [[nodiscard]] float getHealth() const { return health; }
+    [[nodiscard]] bool isDead() const { return health <= 0.f; }
+
 private:
     static constexpr float HITBOX_RADIUS = 30.f; // 60 px
     static constexpr float WALL_PROBE_SPREAD = 15.f; // px between the 3 wall rays
-
-    static bool canStandAt(sf::Vector2f pos, const Map& map);
 
     void updateWallDistance(const Map& map);
     void updateWeapon(float seconds);
@@ -76,7 +84,7 @@ private:
     float shotAge = NO_SHOT_YET;
     int shotCount = 0;
     float aimDistance = 0.f;
-    int health = 100;
+    float health = 100.f;
 };
 
 #endif // OGNENNYOSTROV_PRISONER_H
