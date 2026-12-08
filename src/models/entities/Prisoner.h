@@ -87,4 +87,4 @@ private:
     float health = 100.f;
 };
 
-#endif // OGNENNYOSTROV_PRISONER_H
+#endif // OGNENNYOSTROV_PRISONER_H

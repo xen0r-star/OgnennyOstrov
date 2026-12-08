@@ -477,4 +477,4 @@ void Game::tryOpenDoor() {
     }
 
     MapGenerator::buildCellCollision(map, doorX, doorY);
-}
+}
