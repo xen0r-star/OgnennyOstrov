@@ -63,7 +63,6 @@ void Prisoner::onFired() {
     if (type == nullptr) return;
 
     if (type->magazine > 0) --weaponState.ammo;
-    // Added, not replaced: keeps the time passed since the cooldown ended, so the fire rate does not depend on the FPS
     weaponState.cooldown += 1.f / std::max(type->fireRate, 0.01f);
     triggerPressed = false;
     shotAge = 0.f;
