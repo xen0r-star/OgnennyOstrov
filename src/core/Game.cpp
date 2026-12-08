@@ -1,19 +1,21 @@
 #include "core/Game.h"
 
-#include <SFML/Window/Event.hpp>
-#include <iostream>
-#include <random>
-#include <ctime>
-#include <cmath>
-#include <algorithm>
-#include "views/Weapons.h"
 #include "../models/map/MapGenerator.h"
 #include "Config.h"
 #include "core/Settings.h"
-#include "views/MapView.h"
-#include "views/menu/Drawing.h"
 #include "models/map/Tiles.h"
+#include "views/MapView.h"
+#include "models/weapons/Weapons.h"
+#include "views/Weapons.h"
+#include "views/menu/Drawing.h"
 #include "views/menu/MenuView.h"
+#include <SFML/Window/Event.hpp>
+#include <algorithm>
+#include <cmath>
+#include <ctime>
+#include <iostream>
+#include <random>
+#include <string>
 
 #ifdef _WIN32
     #include <Windows.h>
@@ -42,6 +44,8 @@ Game::Game() {
 
 void Game::startGame() {
     optionsFromPause = false;
+    combat.clear();
+    playerController.disarm();
 
     const int seed = static_cast<int>(std::time(nullptr));
     map = MapGenerator::generateMap(65, 65, seed);
@@ -55,7 +59,7 @@ void Game::startGame() {
     updateCamera();
     followPlayer(sf::Time::Zero, true); // Snap the camera to the player position at the start of the game
     prisonerView.reset(prisoner.getPosition());
-    prisoner.setWeapon(Weapons::LONG_SWORD);
+    prisoner.setWeapon(0);   // test : indice dans Weapons::ALL, -1 = mains nues
     state = GameState::Playing;
 }
 
@@ -68,6 +72,7 @@ void Game::updateCamera() {
 
 void Game::followPlayer(const sf::Time dt, const bool snap) {
     const sf::Vector2f target = prisoner.getPosition();
+    const sf::Vector2f shake = combat.shakeOffset();
 
     if (snap) {
         cameraCenter = target;
@@ -78,8 +83,8 @@ void Game::followPlayer(const sf::Time dt, const bool snap) {
     }
 
     const float pixel = camera.getSize().y / std::max(1.f, static_cast<float>(window.getSize().y));
-    camera.setCenter(std::round(cameraCenter.x / pixel) * pixel,
-                     std::round(cameraCenter.y / pixel) * pixel);
+    camera.setCenter(std::round((cameraCenter.x + shake.x) / pixel) * pixel,
+                     std::round((cameraCenter.y + shake.y) / pixel) * pixel);
 }
 
 void Game::run() {
@@ -143,8 +148,12 @@ void Game::processEvents() {
                     else if (event.key.code == sf::Keyboard::E) {
                         tryOpenDoor();
                     }
+                    else if (event.key.code == sf::Keyboard::R) {
+                        prisoner.startReload();
+                    }
                     else if (event.key.code == sf::Keyboard::Tab) {
-                        prisoner.setWeapon((prisoner.getWeapon() + 1) % Weapons::COUNT);
+                        // test : parcourt toutes les armes puis les mains nues (-1)
+                        prisoner.setWeapon((prisoner.getWeapon() + 2) % (static_cast<int>(Weapons::ALL.size()) + 1) - 1);
                     }
                 }
                 break;
@@ -152,6 +161,7 @@ void Game::processEvents() {
             case GameState::Paused:
                 switch (pause.handleEvent(event, window)) {
                     case PauseAction::Resume:
+                        playerController.disarm();
                         state = GameState::Playing;
                         break;
                     case PauseAction::Options:
@@ -170,6 +180,25 @@ void Game::processEvents() {
     }
 }
 
+namespace {
+    // What Combat needs to know about the weapon sprite
+    Combat::Geometry weaponGeometry(const Prisoner& prisoner) {
+        Combat::Geometry geometry;
+
+        const WeaponAtlas::Sprite* sprite = WeaponAtlas::find(prisoner.getWeapon());
+        const Weapons::Weapon* weapon = prisoner.getWeaponType();
+        if (sprite == nullptr || weapon == nullptr) return geometry;
+
+        geometry.forward = WeaponAtlas::reach(*sprite) * WeaponAtlas::UNIT;
+        geometry.lateral = sprite->offset.x * WeaponAtlas::UNIT;
+
+        // Only melee and firearms need room (thrown and placed ones stop at the wall)
+        const bool needsRoom = weapon->kind == Weapons::WeaponKind::Melee || weapon->kind == Weapons::WeaponKind::Ranged;
+        geometry.blocked = needsRoom && WeaponAtlas::isBlocked(*sprite, prisoner.getWallDistance());
+        return geometry;
+    }
+}
+
 void Game::update(sf::Time deltaTime) {
     if (state == GameState::Options && options.back) {
         options.back = false;
@@ -180,8 +209,10 @@ void Game::update(sf::Time deltaTime) {
     if (state == GameState::Playing) {
         playerController.update(prisoner, window, camera);
         prisoner.update(deltaTime, map);
+        combat.update(deltaTime, prisoner, map, weaponGeometry(prisoner));
         followPlayer(deltaTime, false); // Smoothly follow the player
         prisonerView.update(deltaTime, prisoner, prisoner.isHidden(map));
+        combatView.update(deltaTime);
     }
 }
 
@@ -197,9 +228,31 @@ void Game::drawWorld() {
     window.setView(camera);
 
     mapView.drawGround(window, map);
+    combatView.drawGround(window, combat, prisonerView.getWeaponTexture(), prisonerView.getWeaponTexelScale());
     prisonerView.draw(window, prisoner, settings.character);
+    combatView.drawAir(window, combat, prisonerView.getWeaponTexture(), prisonerView.getWeaponTexelScale());
     mapView.drawOverlay(window, map);
     fogView.draw(window, prisoner.getPosition());
+}
+
+// Test HUD : weapon, ammo and controls
+void Game::drawHud() {
+    resetScreenView();
+    const sf::Vector2f c = windowCenter(window);
+    const float bottom = c.y + 600.f;
+
+    const Weapons::Weapon* weapon = prisoner.getWeaponType();
+    drawText(window, font, weapon != nullptr ? weapon->name : "Mains nues", 34, c.x, bottom - 100.f, PARCHMENT, 4.f);
+
+    if (weapon != nullptr && weapon->magazine > 0) {
+        const std::string ammo = prisoner.isReloading()
+            ? "Rechargement..."
+            : std::to_string(prisoner.getAmmo()) + " / " + std::to_string(weapon->magazine);
+        drawText(window, font, ammo, 30, c.x, bottom - 60.f, prisoner.isReloading() ? WALL_LIGHT : PARCHMENT, 3.f);
+    }
+
+    drawText(window, font, "Clic gauche : attaquer   R : recharger   Tab : arme suivante   E : porte",
+             20, c.x, bottom - 24.f, PARCHMENT, 2.f);
 }
 
 void Game::render() {
@@ -213,6 +266,7 @@ void Game::render() {
 
         case GameState::Playing:
             drawWorld();
+            drawHud();
             break;
 
         case GameState::Paused:

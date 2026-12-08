@@ -21,9 +21,89 @@ const sf::Vector2f& Prisoner::getAimDirection() const {
 
 void Prisoner::setAimDirection(const sf::Vector2f newAimDirection) {
     const float length = std::sqrt(newAimDirection.x * newAimDirection.x + newAimDirection.y * newAimDirection.y);
+    aimDistance = length;
     if (length < 0.0001f) return;
 
     aimDirection = newAimDirection / length;
+}
+
+void Prisoner::setWeapon(const int w) {
+    weapon = (w >= 0 && w < static_cast<int>(Weapons::ALL.size())) ? w : -1;
+    weaponState = weapon >= 0 ? Weapons::WeaponState(*Weapons::ALL[weapon]) : Weapons::WeaponState();
+    reloadDuration = 0.f;
+    shotAge = NO_SHOT_YET;
+    triggerPressed = false;
+}
+
+const Weapons::Weapon* Prisoner::getWeaponType() const {
+    return weapon >= 0 ? Weapons::ALL[weapon] : nullptr;
+}
+
+void Prisoner::setTrigger(const bool held) {
+    if (held && !triggerHeld) triggerPressed = true;
+    if (!held) triggerPressed = false;
+    triggerHeld = held;
+}
+
+bool Prisoner::wantsToFire() const {
+    const Weapons::Weapon* type = getWeaponType();
+    if (type == nullptr) return false;
+    return type->automatic ? triggerHeld : triggerPressed;
+}
+
+bool Prisoner::canFire() const {
+    const Weapons::Weapon* type = getWeaponType();
+    if (type == nullptr) return false;
+    return weaponState.cooldown <= 0.f && weaponState.reload <= 0.f &&
+           (type->magazine == 0 || weaponState.ammo > 0);
+}
+
+void Prisoner::onFired() {
+    const Weapons::Weapon* type = getWeaponType();
+    if (type == nullptr) return;
+
+    if (type->magazine > 0) --weaponState.ammo;
+    weaponState.cooldown += 1.f / std::max(type->fireRate, 0.01f);
+    triggerPressed = false;
+    shotAge = 0.f;
+    ++shotCount;
+
+    if (type->magazine > 0 && weaponState.ammo <= 0) startReload();   // empty: reload by itself
+}
+
+void Prisoner::onDetonated(const float cooldown) {
+    weaponState.cooldown = cooldown;
+    triggerPressed = false;
+    shotAge = 0.f;
+    ++shotCount;
+}
+
+void Prisoner::startReload() {
+    const Weapons::Weapon* type = getWeaponType();
+    if (type == nullptr || type->magazine <= 0) return;
+    if (weaponState.reload > 0.f || weaponState.ammo >= type->magazine) return;
+
+    weaponState.reload = std::max(type->reloadTime, 0.05f);
+    reloadDuration = weaponState.reload;
+}
+
+float Prisoner::getReloadProgress() const {
+    if (weaponState.reload <= 0.f || reloadDuration <= 0.f) return 0.f;
+    return std::clamp(1.f - weaponState.reload / reloadDuration, 0.f, 1.f);
+}
+
+void Prisoner::updateWeapon(const float seconds) {
+    weaponState.cooldown = std::max(weaponState.cooldown - seconds, -seconds);   // below 0: carried to the next shot
+    shotAge = std::min(shotAge + seconds, NO_SHOT_YET);
+
+    if (weaponState.reload > 0.f) {
+        weaponState.reload -= seconds;
+        if (weaponState.reload <= 0.f) {
+            weaponState.reload = 0.f;
+            const Weapons::Weapon* type = getWeaponType();
+            weaponState.ammo = type != nullptr ? type->magazine : 0;
+        }
+    }
 }
 
 void Prisoner::update(const sf::Time dt, const Map& map) {
@@ -42,6 +122,43 @@ void Prisoner::update(const sf::Time dt, const Map& map) {
     if (canStandAt(next, map)) {
         position.y = next.y;
     }
+
+    updateWallDistance(map);
+    updateWeapon(dt.asSeconds());
+}
+
+// Nearest obstacle on the segment [origin, origin + direction * maxDistance]
+float Prisoner::castRay(const sf::Vector2f origin, const sf::Vector2f direction, const float maxDistance, const Map& map) {
+    if (map.width <= 0 || map.height <= 0) return maxDistance;
+
+    const sf::Vector2f end = origin + direction * maxDistance;
+
+    // Cells crossed by the ray, plus one around
+    const int minX = std::clamp(static_cast<int>(std::floor(std::min(origin.x, end.x) / TILE_STEP)) - 1, 0, map.width - 1);
+    const int maxX = std::clamp(static_cast<int>(std::floor(std::max(origin.x, end.x) / TILE_STEP)) + 1, 0, map.width - 1);
+    const int minY = std::clamp(static_cast<int>(std::floor(std::min(origin.y, end.y) / TILE_STEP)) - 1, 0, map.height - 1);
+    const int maxY = std::clamp(static_cast<int>(std::floor(std::max(origin.y, end.y) / TILE_STEP)) + 1, 0, map.height - 1);
+
+    float nearest = maxDistance;
+    for (int y = minY; y <= maxY; ++y) {
+        for (int x = minX; x <= maxX; ++x) {
+            for (const Hitbox::Polygon& polygon : map.cells[y][x].hitboxes) {
+                nearest = std::min(nearest, Hitbox::rayDistance(origin, direction, nearest, polygon));
+            }
+        }
+    }
+    return nearest;
+}
+
+// 3 parallel rays (left, center, right) so a wall corner next to the weapon is seen too
+void Prisoner::updateWallDistance(const Map& map) {
+    const sf::Vector2f side(-aimDirection.y, aimDirection.x);
+
+    float nearest = WALL_PROBE_LENGTH;
+    for (const float lateral : {-WALL_PROBE_SPREAD, 0.f, WALL_PROBE_SPREAD}) {
+        nearest = std::min(nearest, castRay(position + side * lateral, aimDirection, nearest, map));
+    }
+    wallDistance = nearest;
 }
 
 

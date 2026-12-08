@@ -10,10 +10,12 @@
 #include "views/menu/OptionsView.h"
 #include "views/menu/PauseView.h"
 #include "views/PrisonerView.h"
+#include "views/CombatView.h"
 #include "views/FogView.h"
 
 #include "controllers/client/PlayerController.h"
 #include "models/entities/Prisoner.h"
+#include "models/weapons/Combat.h"
 
 enum class GameState {
     Menu,
@@ -33,6 +35,7 @@ private:
     void update(sf::Time deltaTime);
     void render();
     void drawWorld();
+    void drawHud();
 
     void startGame();
     void resetScreenView();
@@ -65,6 +68,8 @@ private:
 
     Prisoner prisoner{{0.f, 0.f}};
     PrisonerView prisonerView;
+    Combat combat;
+    CombatView combatView;
     FogView fogView;
     PlayerController playerController;
 };
