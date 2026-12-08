@@ -10,7 +10,7 @@ class PlayerController {
 public:
   void update(Prisoner& prisoner, const sf::RenderWindow& window, const sf::View& camera);
 
-  void disarm() { triggerArmed = false; }   // the click on Play / Resume must not be a shot
+  void disarm() { triggerArmed = false; }
 
 private:
   bool triggerArmed = false;
