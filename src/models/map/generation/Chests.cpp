@@ -12,9 +12,7 @@ namespace {
     constexpr int CHEST_MIN_DIST  = 8;     // Min distance (in squares) between two chests
     constexpr int CHEST_CLEARANCE = 1;     // Required radius of empty cells around a chest
 
-    // Chance (in %) of each tier {common, rare, epic}. Each line must add up to 100.
-    // The chances slide from the edge of the play zone to its center :
-    // the closer to the center, the better the loot
+    // Chance (in %) of each tier {common, rare, epic}
     constexpr float EDGE_PERCENT[Weapons::TIER_COUNT]   = { 75.f, 22.f,  3.f };
     constexpr float CENTER_PERCENT[Weapons::TIER_COUNT] = { 15.f, 40.f, 45.f };
 }
