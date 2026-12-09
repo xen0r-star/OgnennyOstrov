@@ -12,8 +12,9 @@ namespace {
     constexpr int CHEST_MIN_DIST  = 8;     // Min distance (in squares) between two chests
     constexpr int CHEST_CLEARANCE = 1;     // Required radius of empty cells around a chest
 
-    // Chance (in %) of each tier : common, rare, epic
-    constexpr int TIER_PERCENT[Weapons::TIER_COUNT] = { 60, 28, 12 };
+    // Chance (in %) of each tier {common, rare, epic}
+    constexpr float EDGE_PERCENT[Weapons::TIER_COUNT]   = { 75.f, 22.f,  3.f };
+    constexpr float CENTER_PERCENT[Weapons::TIER_COUNT] = { 15.f, 40.f, 45.f };
 }
 
 void MapGenerator::addChests(Map& map, std::mt19937& rng, const Rect& playZone) {
@@ -61,7 +62,7 @@ void MapGenerator::addChests(Map& map, std::mt19937& rng, const Rect& playZone) 
 
     std::uniform_int_distribution randX(playZone.x, playZone.x + playZone.w - 1);
     std::uniform_int_distribution randY(playZone.y, playZone.y + playZone.h - 1);
-    std::uniform_int_distribution<int> percent(1, 100);
+    std::uniform_real_distribution<float> percent(0.f, 100.f);
     std::uniform_int_distribution<int> pickWeapon(0, Weapons::WEAPONS_PER_TIER - 1);
 
     for (int attempt = 0; attempt < CHEST_TRIES && static_cast<int>(map.chests.size()) < CHEST_COUNT; ++attempt) {
@@ -78,12 +79,26 @@ void MapGenerator::addChests(Map& map, std::mt19937& rng, const Rect& playZone) 
         }
         if (!farEnough) continue;
 
-        // Tier, then a weapon of this tier
-        const int roll = percent(rng);
-        int tier = 0;
-        for (int limit = TIER_PERCENT[0]; tier < Weapons::TIER_COUNT - 1 && roll > limit; limit += TIER_PERCENT[tier]) {
-            ++tier;
+        // Closeness to the center : 0 = on the edge of the play zone, 1 = in the middle
+        const float halfW = playZone.w / 2.f;
+        const float halfH = playZone.h / 2.f;
+        const float offsetX = std::abs(x + 0.5f - (playZone.x + halfW)) / halfW;
+        const float offsetY = std::abs(y + 0.5f - (playZone.y + halfH)) / halfH;
+        const float closeness = 1.f - std::min(1.f, std::max(offsetX, offsetY));
+
+        // Chances of each tier at this position, then the tier
+        const float roll = percent(rng);
+        float limit = 0.f;
+        int tier = Weapons::TIER_COUNT - 1;
+        for (int t = 0; t < Weapons::TIER_COUNT; ++t) {
+            limit += EDGE_PERCENT[t] + (CENTER_PERCENT[t] - EDGE_PERCENT[t]) * closeness;
+            if (roll < limit) {
+                tier = t;
+                break;
+            }
         }
+
+        // Then a weapon of this tier
 
         GameMap::Chest chest;
         chest.x = x;
