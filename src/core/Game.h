@@ -55,6 +55,7 @@ private:
     void updateCamera();
     void followPlayer(sf::Time dt, bool snap);
     void tryOpenDoor();
+    bool tryOpenChest();
     void spawnGuards(sf::Vector2f around, int seed);
     void updateGuards(sf::Time deltaTime);
     void hurtGuard(Guard& guard, float damage);

@@ -2,7 +2,6 @@
 #define OGNENNYOSTROV_TILE_H
 
 #include <vector>
-
 #include "models/map/Hitbox.h"
 
 namespace GameMap {
@@ -61,6 +60,19 @@ namespace GameMap {
         int h = 0;
         HouseRole role = HouseRole::Dorm;
     };
+
+    struct Chest {
+        int x = 0;
+        int y = 0;
+        int weapon = -1 ;
+        int tier = 0 ; // palier 0 = commun , 1 = rare , 2 epique
+        bool opened = false;
+    };
+
+    struct SpawnPoint {
+        int x = 0;
+        int y = 0;
+    };
 }
 
 struct MapCell {
@@ -76,6 +88,8 @@ struct Map {
 
     std::vector<std::vector<MapCell>> cells = std::vector<std::vector<MapCell>>();
     std::vector<GameMap::HouseInfo> houses = std::vector<GameMap::HouseInfo>();
+    std::vector<GameMap::Chest> chests = std::vector<GameMap::Chest>();
+    std::vector<GameMap::SpawnPoint> spawns = std::vector<GameMap::SpawnPoint>();
 };
 
 #endif // OGNENNYOSTROV_TILE_H

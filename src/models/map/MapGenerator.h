@@ -32,6 +32,7 @@ private:
     static void addHouseDoors(Map& map, std::mt19937& rng, const Rect& playZone);
     static void addHouseDecorations(Map& map, std::mt19937& rng, const Rect& playZone);
     static void addDecorations(Map& map, std::mt19937& rng, const Rect& playZone);
+    static void addChests(Map& map, std::mt19937& rng, const Rect& playZone);
 
     static void buildCollision(Map& map);
 };

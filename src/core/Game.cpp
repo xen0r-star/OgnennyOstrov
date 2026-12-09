@@ -60,9 +60,13 @@ void Game::startGame() {
 
     prisoner = Prisoner({0.f, 0.f});   // new prisoner: full health
 
+    // Le joueur apparaît près d'un coin (différent à chaque partie), les gardes autour du centre
     const sf::Vector2f mapCenter(static_cast<float>(map.width * TILE_STEP) / 2.f,
                                  static_cast<float>(map.height * TILE_STEP) / 2.f);
-    if (!prisoner.moveToNearestFreeSpot(mapCenter, map)) {
+    const GameMap::SpawnPoint& spawn = map.spawns[0];
+    const sf::Vector2f spawnPos(static_cast<float>(spawn.x * TILE_STEP) + TILE_SIZE / 2.f,
+                                static_cast<float>(spawn.y * TILE_STEP) + TILE_SIZE / 2.f);
+    if (!prisoner.moveToNearestFreeSpot(spawnPos, map)) {
         std::cerr << "No free spot found to spawn the prisoner" << std::endl;
     }
 
@@ -71,7 +75,7 @@ void Game::startGame() {
     updateCamera();
     followPlayer(sf::Time::Zero, true); // Snap the camera to the player position at the start of the game
     prisonerView.reset(prisoner.getPosition());
-    prisoner.setWeapon(0);   // test : indice dans Weapons::ALL, -1 = mains nues
+    prisoner.setWeapon(-1);   // mains nues au départ : les armes se trouvent dans les coffres
     state = GameState::Playing;
 }
 
@@ -158,14 +162,10 @@ void Game::processEvents() {
                         openPause();
                     }
                     else if (event.key.code == sf::Keyboard::E) {
-                        tryOpenDoor();
+                        if (!tryOpenChest()) tryOpenDoor();
                     }
                     else if (event.key.code == sf::Keyboard::R) {
                         prisoner.startReload();
-                    }
-                    else if (event.key.code == sf::Keyboard::Tab) {
-                        // test : parcourt toutes les armes puis les mains nues (-1)
-                        prisoner.setWeapon((prisoner.getWeapon() + 2) % (static_cast<int>(Weapons::ALL.size()) + 1) - 1);
                     }
                 }
                 break;
@@ -408,7 +408,7 @@ void Game::drawHud() {
         drawText(window, font, ammo, 30, c.x, bottom - 60.f, prisoner.isReloading() ? WALL_LIGHT : PARCHMENT, 3.f);
     }
 
-    drawText(window, font, "Clic gauche : attaquer   R : recharger   Tab : arme suivante   E : porte",
+    drawText(window, font, "Clic gauche : attaquer   R : recharger   E : ouvrir porte / coffre",
              20, c.x, bottom - 24.f, PARCHMENT, 2.f);
 }
 
@@ -458,6 +458,7 @@ void Game::render() {
 
 namespace {
     constexpr float DOOR_REACH = TILE_STEP * 1.2f;
+    constexpr float CHEST_REACH = TILE_STEP * 1.2f;
 
     bool sameTexture(const GameMap::Tile& a, const GameMap::Tile& b) {
         return a.texture.col == b.texture.col && a.texture.row == b.texture.row;
@@ -506,4 +507,47 @@ void Game::tryOpenDoor() {
     }
 
     MapGenerator::buildCellCollision(map, doorX, doorY);
+}
+
+bool Game::tryOpenChest() {
+    const sf::Vector2f pos = prisoner.getPosition();
+
+    // Le coffre fermé le plus proche
+    GameMap::Chest* nearest = nullptr;
+    float bestDistance = CHEST_REACH * CHEST_REACH;
+
+    for (GameMap::Chest& chest : map.chests) {
+        if (chest.opened) continue;
+
+        // Centre du coffre en pixels
+        const float chestX = static_cast<float>(chest.x * TILE_STEP) + TILE_SIZE / 2.f;
+        const float chestY = static_cast<float>(chest.y * TILE_STEP) + TILE_SIZE / 2.f;
+
+        const float dx = chestX - pos.x;
+        const float dy = chestY - pos.y;
+        const float distance = dx * dx + dy * dy;
+
+        if (distance < bestDistance) {
+            bestDistance = distance;
+            nearest = &chest;
+        }
+    }
+
+    if (nearest == nullptr) return false;
+
+    // Changer l'image : fermé -> ouvert
+    for (GameMap::Tile& tile : map.cells[nearest->y][nearest->x].layers) {
+        if (sameTexture(tile, Tiles::OBJECT_CLOSED_CHEST)) {
+            tile.texture = Tiles::OBJECT_OPEN_CHEST.texture;
+        }
+    }
+
+    // Prendre l'arme (indice dans Weapons::ALL)
+    nearest->opened = true;
+    prisoner.setWeapon(nearest->weapon);
+
+    // Collision du coffre ouvert
+    MapGenerator::buildCellCollision(map, nearest->x, nearest->y);
+
+    return true;
 }

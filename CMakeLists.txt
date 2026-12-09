@@ -38,13 +38,6 @@ list(APPEND SERVER_SOURCES "${SRC}/core/GameServer.cpp")
 
 # ---------- Client ----------
 add_executable(OgnennyOstrov ${SRC}/main.cpp ${SHARED_SOURCES} ${CLIENT_SOURCES})
-
-# Windows: icon of the .exe file (a small resource file that points to assets/icon.ico)
-if(WIN32)
-    set(ICON_RC "${CMAKE_CURRENT_BINARY_DIR}/icon.rc")
-    file(WRITE "${ICON_RC}" "IDI_ICON1 ICON \"${CMAKE_CURRENT_SOURCE_DIR}/assets/icon.ico\"\n")
-    target_sources(OgnennyOstrov PRIVATE "${ICON_RC}")
-endif()
 target_include_directories(OgnennyOstrov PRIVATE ${SRC} ${JSON_DIR})
 target_link_libraries(OgnennyOstrov PRIVATE sfml-system sfml-network sfml-audio sfml-graphics sfml-window)
 
