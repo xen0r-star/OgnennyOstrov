@@ -1,6 +1,7 @@
 #include "models/map/Hitbox.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
     // Point of the segment [a, b] that is the closest to p
@@ -46,4 +47,29 @@ bool Hitbox::circleTouchesPolygon(const sf::Vector2f center, const float radius,
         if (dx * dx + dy * dy < radius * radius) return true;
     }
     return false;
+}
+
+float Hitbox::rayDistance(const sf::Vector2f origin, const sf::Vector2f direction, const float maxDistance, const Polygon& polygon) {
+    const std::size_t count = polygon.points.size();
+    if (count < 3) return maxDistance;
+    if (isInside(origin, polygon)) return 0.f;
+
+    // Ray: origin + direction * t, edge: a + (b - a) * s, solved with cross products
+    const auto cross = [](const sf::Vector2f u, const sf::Vector2f v) { return u.x * v.y - u.y * v.x; };
+
+    float nearest = maxDistance;
+    for (std::size_t i = 0; i < count; ++i) {
+        const sf::Vector2f a = polygon.points[i];
+        const sf::Vector2f edge = polygon.points[(i + 1) % count] - a;
+
+        const float denominator = cross(direction, edge);
+        if (std::abs(denominator) < 0.00001f) continue;   // ray parallel to the edge
+
+        const sf::Vector2f toEdge = a - origin;
+        const float t = cross(toEdge, edge) / denominator;       // distance along the ray
+        const float s = cross(toEdge, direction) / denominator;  // position along the edge
+
+        if (t >= 0.f && t < nearest && s >= 0.f && s <= 1.f) nearest = t;
+    }
+    return nearest;
 }

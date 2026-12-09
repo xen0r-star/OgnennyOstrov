@@ -5,20 +5,42 @@
 #ifndef OGNENNYOSTROV_WEAPON_H
 #define OGNENNYOSTROV_WEAPON_H
 
+#include "models/weapons/Weapons.h"
+#include <array>
+#include <cstddef>
+
+// Contenu des coffres : les armes de Weapons::ALL réparties en 3 paliers
 namespace Weapons {
-    enum Id {
-        DAGGER, SHORT_SWORD, LONG_SWORD, SHORT_SPEAR, SPEAR, CROSSBOW, BOW, ARROW,
-        SMALL_DOUBLE_AXE, DOUBLE_AXE, BATTLE_AXE, AXE, HAMMER, MACE, SHIELD, SHIELD_2,
-        COUNT
-    };
+    inline constexpr int TIER_COUNT       = 3;   // 0 = commun, 1 = rare, 2 = épique
+    inline constexpr int WEAPONS_PER_TIER = 9;
 
-    inline constexpr int WEAPONS_PER_TIER = 5;
+    inline constexpr std::array<std::array<const Weapon*, WEAPONS_PER_TIER>, TIER_COUNT> TIER_WEAPONS = {{
+        // 0 : commun - armes simples, faibles dégâts
+        {{ &KNIFE, &COMBAT_KNIFE, &BAT, &CROWBAR, &SHOVEL, &HAMMER, &PISTOL, &TASER, &SMOKE_GRENADE }},
+        // 1 : rare - armes solides
+        {{ &MACHETE, &CHAINSAW, &REVOLVER, &SMG, &SHOTGUN, &MOLOTOV, &DYNAMITE, &MINE, &TOMMY_GUN }},
+        // 2 : épique - armes lourdes et explosifs
+        {{ &ASSAULT_RIFLE, &SNIPER, &DOUBLE_BARREL, &LMG, &MINIGUN, &FLAMETHROWER, &GRENADE_LAUNCHER, &ROCKET_LAUNCHER, &C4 }},
+    }};
 
-    inline constexpr Id TIER_WEAPONS[3][WEAPONS_PER_TIER] = {
-        { DAGGER,     SHORT_SWORD, SHORT_SPEAR, AXE,              HAMMER   },
-        { LONG_SWORD, SPEAR,       MACE,        SMALL_DOUBLE_AXE, SHIELD   },
-        { DOUBLE_AXE, BATTLE_AXE,  CROSSBOW,    BOW,              SHIELD_2 },
-    };
+    // Indice d'une arme dans Weapons::ALL (celui que Prisoner::setWeapon attend), -1 si absente
+    constexpr int indexOf(const Weapon* weapon) {
+        for (std::size_t i = 0; i < ALL.size(); ++i) {
+            if (ALL[i] == weapon) return static_cast<int>(i);
+        }
+        return -1;
+    }
+
+    // Chaque arme des paliers doit exister dans Weapons::ALL
+    constexpr bool tiersAreValid() {
+        for (const auto& tier : TIER_WEAPONS) {
+            for (const Weapon* weapon : tier) {
+                if (indexOf(weapon) < 0) return false;
+            }
+        }
+        return true;
+    }
+    static_assert(tiersAreValid(), "TIER_WEAPONS contient une arme absente de Weapons::ALL");
 }
 
 #endif // OGNENNYOSTROV_WEAPON_H

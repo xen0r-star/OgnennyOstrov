@@ -2,6 +2,7 @@
 #define OGNENNYOSTROV_DRAWING_H
 
 #include <SFML/Graphics.hpp>
+#include <algorithm>
 #include <string>
 
 // Game colors
@@ -16,6 +17,9 @@ const sf::Color WOOD(122, 82, 66);
 const sf::Color WOOD_LIGHT(148, 102, 84);
 const sf::Color WOOD_DARK(61, 42, 34);
 const sf::Color PARCHMENT(243, 236, 217);
+const sf::Color HEALTH_HIGH(98, 170, 92);    // green
+const sf::Color HEALTH_MEDIUM(230, 160, 60); // orange
+const sf::Color HEALTH_LOW(210, 70, 60);     // red
 
 inline void drawRectangle(
     sf::RenderWindow& window,
@@ -27,6 +31,23 @@ inline void drawRectangle(
     shape.setPosition(x, y);
     shape.setFillColor(color);
     window.draw(shape);
+}
+
+// Health bar: (x, y) = top-left corner, ratio = health left between 0 (dead) and 1 (full)
+inline void drawHealthBar(
+    sf::RenderWindow& window,
+    const float x, const float y,
+    const float width, const float height,
+    float ratio
+) {
+    ratio = std::clamp(ratio, 0.f, 1.f);
+    const float border = height / 6.f + 1.f;
+
+    drawRectangle(window, x - border, y - border, width + 2 * border, height + 2 * border, INK);  // outline
+    drawRectangle(window, x, y, width, height, WOOD_DARK);                                      // health lost
+
+    const sf::Color color = ratio > 0.5f ? HEALTH_HIGH : (ratio > 0.25f ? HEALTH_MEDIUM : HEALTH_LOW);
+    drawRectangle(window, x, y, width * ratio, height, color);                                  // health left
 }
 
 // Text centered on (x, y)

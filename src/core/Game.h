@@ -10,16 +10,28 @@
 #include "views/menu/OptionsView.h"
 #include "views/menu/PauseView.h"
 #include "views/PrisonerView.h"
+#include "views/CombatView.h"
 #include "views/FogView.h"
 
 #include "controllers/client/PlayerController.h"
+#include "models/entities/Bot.h"
 #include "models/entities/Prisoner.h"
+#include "models/weapons/Combat.h"
+
+#include <vector>
 
 enum class GameState {
     Menu,
     Options,
     Playing,
     Paused
+};
+
+// A guard = his brain and body (Bot), his drawing (PrisonerView) and what his gun fires (Combat)
+struct Guard {
+    Bot bot;
+    PrisonerView view;
+    Combat combat;
 };
 
 class Game {
@@ -33,6 +45,8 @@ private:
     void update(sf::Time deltaTime);
     void render();
     void drawWorld();
+    void drawHud();
+    void drawGuardHealth(const Guard& guard);
 
     void startGame();
     void resetScreenView();
@@ -42,6 +56,9 @@ private:
     void followPlayer(sf::Time dt, bool snap);
     void tryOpenDoor();
     bool tryOpenChest();
+    void spawnGuards(sf::Vector2f around, int seed);
+    void updateGuards(sf::Time deltaTime);
+    void hurtGuard(Guard& guard, float damage);
 
     sf::RenderWindow window;
     sf::View camera;
@@ -66,8 +83,12 @@ private:
 
     Prisoner prisoner{{0.f, 0.f}};
     PrisonerView prisonerView;
+    Combat combat;
+    CombatView combatView;
     FogView fogView;
     PlayerController playerController;
+
+    std::vector<Guard> guards;
 };
 
 #endif // GAME_H

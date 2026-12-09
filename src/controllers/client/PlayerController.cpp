@@ -24,4 +24,9 @@ void PlayerController::update(Prisoner& prisoner, const sf::RenderWindow& window
 
     const sf::Vector2f mouseWorld = window.mapPixelToCoords(sf::Mouse::getPosition(window), camera);
     prisoner.setAimDirection(mouseWorld - prisoner.getPosition());
+
+    // Left click = attack
+    const bool pressed = sf::Mouse::isButtonPressed(sf::Mouse::Left);
+    if (!pressed) triggerArmed = true;
+    prisoner.setTrigger(pressed && triggerArmed);
 }
