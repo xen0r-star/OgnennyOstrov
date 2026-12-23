@@ -50,6 +50,7 @@ public:
         float angle = 0.f;          // degrees
         float arc = 0.f;            // degrees, 0 = thrust
         unsigned seed = 0;
+        float damage = 0.f;         // Fire: damage per second
     };
 
     struct Placed {                 // mine or C4 on the ground
@@ -63,7 +64,8 @@ public:
         float damage = 0.f;
     };
 
-    struct Blast { sf::Vector2f position; float radius; float damage; };
+    // hurtsOwner: also hurts the one who used the weapon (mines)
+    struct Blast { sf::Vector2f position; float radius; float damage; bool hurtsOwner; };
     struct MeleeHit { sf::Vector2f origin; sf::Vector2f direction; float reach; float arc; float damage; };
 
     static constexpr float MINE_TRIGGER_RADIUS = 26.f;   // px
@@ -79,6 +81,12 @@ public:
     // Projectiles that touch this circle hit it: they disappear (rockets explode)
     // Returns the damage they do
     float hitCharacter(sf::Vector2f center, float radius);
+
+    // Explodes the armed mines that are under this position
+    void triggerMines(sf::Vector2f position);
+
+    // Is there a smoke cloud between these two points?
+    [[nodiscard]] bool smokeBetween(sf::Vector2f from, sf::Vector2f to) const;
 
     [[nodiscard]] const std::vector<Projectile>& projectiles() const { return projectileList; }
     [[nodiscard]] const std::vector<Effect>& effects() const { return effectList; }
@@ -115,8 +123,8 @@ private:
     void updateEffects(float seconds);
     void detonateAll(Style style);
 
-    void explode(sf::Vector2f position, float radius, float damage);
-    void addFire(sf::Vector2f position, float radius);
+    void explode(sf::Vector2f position, float radius, float damage, bool hurtsOwner = false);
+    void addFire(sf::Vector2f position, float radius, float damage);
     void addSmoke(sf::Vector2f position, float radius);
     void addSpark(sf::Vector2f position, float angle, float size);
 };

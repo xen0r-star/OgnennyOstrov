@@ -237,7 +237,7 @@ namespace Weapons {
 
     inline constexpr auto MOLOTOV = Weapon("Molotov", WeaponKind::Thrown)
         .Style(AttackStyle::Molotov).Speed(650).Blast(75).Reload(1)
-        .Damage(40)
+        .Damage(20)
         .FireRate(0.7f)
         .Range(350)
         .Magazine(1);
@@ -265,7 +265,7 @@ namespace Weapons {
 
     inline constexpr auto MINE = Weapon("Mine", WeaponKind::Placed)
         .Style(AttackStyle::Mine).Blast(100).Fuse(1.2f).Reload(1.2f)
-        .Damage(120)
+        .Damage(80)
         .FireRate(0.5f)
         .Range(30)
         .Magazine(1);

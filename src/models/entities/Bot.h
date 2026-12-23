@@ -15,7 +15,8 @@ class Bot {
 public:
     explicit Bot(unsigned int seed);
 
-    void update(sf::Time dt, const Prisoner& target, const Map& map);
+    // smoke : un nuage de fumée se trouve entre lui et la cible
+    void update(sf::Time dt, const Prisoner& target, const Map& map, bool smoke);
     void alert(sf::Vector2f position);   // il a été touché : il va voir d'où ça vient
 
     Prisoner& getBody() { return body; }
@@ -33,7 +34,7 @@ private:
     void moveTowards(sf::Vector2f point, float speedFactor);
     void lookAt(sf::Vector2f point);
     void stop();
-    [[nodiscard]] bool sees(const Prisoner& target, const Map& map) const;
+    [[nodiscard]] bool sees(const Prisoner& target, const Map& map, bool smoke) const;
     [[nodiscard]] float shootRange() const;
     bool pickPatrolPoint(const Map& map);
     float randomBetween(float min, float max);

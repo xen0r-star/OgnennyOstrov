@@ -149,6 +149,8 @@ void Combat::fire(const Prisoner& prisoner, const Weapons::Weapon& weapon, const
             Effect bolt = makeEffect(EffectKind::Bolt, muzzle, 0.f, 0.18f);
             bolt.target = muzzle + aim * length;
             effectList.push_back(bolt);
+            // Hits like a thrust, up to the end of the bolt
+            meleeList.push_back({center, aim, forward + length, 0.f, weapon.damage});
             addSpark(bolt.target, angle + 180.f, 14.f);
             break;
         }
@@ -327,7 +329,7 @@ void Combat::updateProjectiles(const float seconds, const Map& map) {
                     p.velocity = {0.f, 0.f};
                 }
                 if (p.age >= p.flightTime && p.age >= p.fuse) {   // landed and fuse over
-                    if (p.style == Style::Molotov) addFire(p.position, p.blast);
+                    if (p.style == Style::Molotov) addFire(p.position, p.blast, p.damage);
                     else if (p.style == Style::Dynamite) explode(p.position, p.blast, p.damage);
                     else addSmoke(p.position, p.blast);
                     remove = true;
@@ -345,22 +347,47 @@ void Combat::updateProjectiles(const float seconds, const Map& map) {
 }
 
 void Combat::updatePlaced(const float seconds) {
-    for (std::size_t i = 0; i < placedList.size();) {
-        Placed& item = placedList[i];
-        item.age += seconds;
+    for (Placed& item : placedList) item.age += seconds;
+    triggerMines(playerPosition);
+}
 
+void Combat::triggerMines(const sf::Vector2f position) {
+    for (std::size_t i = 0; i < placedList.size();) {
+        const Placed item = placedList[i];
         const bool armed = item.age >= item.armTime;
-        if (item.style == Style::Mine && armed && lengthOf(playerPosition - item.position) < MINE_TRIGGER_RADIUS) {
-            explode(item.position, item.blast, item.damage);
+        if (item.style == Style::Mine && armed && lengthOf(position - item.position) < MINE_TRIGGER_RADIUS) {
             placedList.erase(placedList.begin() + static_cast<std::ptrdiff_t>(i));
+            explode(item.position, item.blast, item.damage, true);
         } else {
             ++i;
         }
     }
 }
 
+bool Combat::smokeBetween(const sf::Vector2f from, const sf::Vector2f to) const {
+    const sf::Vector2f line = to - from;
+    const float lengthSquared = line.x * line.x + line.y * line.y;
+
+    for (const Effect& e : effectList) {
+        if (e.kind != EffectKind::Smoke) continue;
+        if (e.age < 0.5f || e.age > e.duration - 1.5f) continue;   // still too thin, or fading away
+
+        // Point of the line that is the closest to the center of the smoke
+        const sf::Vector2f toSmoke = e.position - from;
+        float t = 0.f;
+        if (lengthSquared > 0.f) t = std::clamp((toSmoke.x * line.x + toSmoke.y * line.y) / lengthSquared, 0.f, 1.f);
+
+        if (lengthOf(from + line * t - e.position) < e.radius) return true;
+    }
+    return false;
+}
+
 void Combat::updateEffects(const float seconds) {
-    for (Effect& e : effectList) e.age += seconds;
+    for (Effect& e : effectList) {
+        e.age += seconds;
+        // Fire burns a little every frame
+        if (e.kind == EffectKind::Fire) blastList.push_back({e.position, e.radius, e.damage * seconds, false});
+    }
     effectList.erase(std::remove_if(effectList.begin(), effectList.end(),
                      [](const Effect& e) { return e.age >= e.duration; }), effectList.end());
 }
@@ -377,17 +404,19 @@ void Combat::detonateAll(const Style style) {
     }
 }
 
-void Combat::explode(const sf::Vector2f position, const float radius, const float damage) {
+void Combat::explode(const sf::Vector2f position, const float radius, const float damage, const bool hurtsOwner) {
     effectList.push_back(makeEffect(EffectKind::Explosion, position, radius, 0.5f));
     effectList.push_back(makeEffect(EffectKind::Scorch, position, radius * 0.8f, 14.f));
-    blastList.push_back({position, radius, damage});
+    blastList.push_back({position, radius, damage, hurtsOwner});
 
     const float proximity = std::clamp(1.f - lengthOf(playerPosition - position) / 800.f, 0.f, 1.f);
     shakeAmount = std::max(shakeAmount, radius * 0.1f * proximity);
 }
 
-void Combat::addFire(const sf::Vector2f position, const float radius) {
-    effectList.push_back(makeEffect(EffectKind::Fire, position, radius, 6.f));
+void Combat::addFire(const sf::Vector2f position, const float radius, const float damage) {
+    Effect fire = makeEffect(EffectKind::Fire, position, radius, 6.f);
+    fire.damage = damage;
+    effectList.push_back(fire);
 }
 
 void Combat::addSmoke(const sf::Vector2f position, const float radius) {
