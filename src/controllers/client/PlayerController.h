@@ -14,6 +14,11 @@ public:
 
 private:
   bool triggerArmed = false;
+  bool usingPad = false ;
+
+  sf::Vector2i lastMouse ;
+
+
 };
 
 #endif //PLAYERCONTROLLER_H

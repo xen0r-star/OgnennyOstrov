@@ -226,18 +226,18 @@ namespace Weapons {
         .Magazine(1)
         .Reload(2);
 
-    inline constexpr auto ROCKET_LAUNCHER = Weapon("Rocket launcher", WeaponKind::Ranged)
+    inline constexpr auto ROCKET_LAUNCHER = Weapon("Minigun rocket launcher", WeaponKind::Ranged)
         .Style(AttackStyle::Rocket).Speed(1100).Blast(125)
         .Damage(120)
         .FireRate(25)
         .Range(700)
-        .Magazine(10000)
+        .Magazine(1000)
         .Reload(3)
         .Automatic();
 
     inline constexpr auto MOLOTOV = Weapon("Molotov", WeaponKind::Thrown)
         .Style(AttackStyle::Molotov).Speed(650).Blast(75).Reload(1)
-        .Damage(40)
+        .Damage(20)
         .FireRate(0.7f)
         .Range(350)
         .Magazine(1);
@@ -265,7 +265,7 @@ namespace Weapons {
 
     inline constexpr auto MINE = Weapon("Mine", WeaponKind::Placed)
         .Style(AttackStyle::Mine).Blast(100).Fuse(1.2f).Reload(1.2f)
-        .Damage(120)
+        .Damage(80)
         .FireRate(0.5f)
         .Range(30)
         .Magazine(1);

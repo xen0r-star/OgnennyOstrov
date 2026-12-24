@@ -24,7 +24,9 @@ enum class GameState {
     Menu,
     Options,
     Playing,
-    Paused
+    Paused ,
+    Victory ,
+    Defeat
 };
 
 // A guard = his brain and body (Bot), his drawing (PrisonerView) and what his gun fires (Combat)
@@ -46,6 +48,8 @@ private:
     void render();
     void drawWorld();
     void drawHud();
+    void drawVictory();
+    void drawDefeat();
     void drawGuardHealth(const Guard& guard);
 
     void startGame();

@@ -60,7 +60,7 @@ void Game::startGame() {
 
     prisoner = Prisoner({0.f, 0.f});   // new prisoner: full health
 
-    // Le joueur apparaît près d'un coin (différent à chaque partie), les gardes autour du centre
+
     const sf::Vector2f mapCenter(static_cast<float>(map.width * TILE_STEP) / 2.f,
                                  static_cast<float>(map.height * TILE_STEP) / 2.f);
     const GameMap::SpawnPoint& spawn = map.spawns[0];
@@ -75,7 +75,7 @@ void Game::startGame() {
     updateCamera();
     followPlayer(sf::Time::Zero, true); // Snap the camera to the player position at the start of the game
     prisonerView.reset(prisoner.getPosition());
-    prisoner.setWeapon(-1);   // mains nues au départ : les armes se trouvent dans les coffres
+    prisoner.setWeapon(-1);
     state = GameState::Playing;
 }
 
@@ -122,11 +122,38 @@ void Game::openPause() {
     resetScreenView();
 }
 
+namespace {
+    void padToKeyboard(sf::Event& event, const bool playing) {
+        sf::Keyboard::Key key = sf::Keyboard::Unknown;
+
+        if (event.type == sf::Event::JoystickButtonPressed) {
+            const unsigned int button = event.joystickButton.button;
+
+            if (button == 0 && playing)  key = sf::Keyboard::E;
+            if (button == 0 && !playing) key = sf::Keyboard::Enter;
+            if (button == 1 && !playing) key = sf::Keyboard::Escape;
+            if (button == 2 && playing)  key = sf::Keyboard::R;
+            if (button == 7)             key = sf::Keyboard::Escape;
+        }
+
+        if (event.type == sf::Event::JoystickMoved && event.joystickMove.axis == sf::Joystick::PovY) {
+            if (event.joystickMove.position > 50.f)  key = sf::Keyboard::Up;
+            if (event.joystickMove.position < -50.f) key = sf::Keyboard::Down;
+        }
+
+        if (key == sf::Keyboard::Unknown) return;
+
+        event.type = sf::Event::KeyPressed;
+        event.key.code = key;
+    }
+}
+
 void Game::processEvents() {
     if (state != GameState::Playing) resetScreenView();
 
     sf::Event event;
     while (window.pollEvent(event)) {
+        padToKeyboard(event, state == GameState::Playing);
         if (event.type == sf::Event::Closed) {
             window.close();
             continue;
@@ -186,6 +213,17 @@ void Game::processEvents() {
                         break;
                     case PauseAction::None:
                         break;
+                }
+                break;
+            case GameState::Defeat:
+            case GameState::Victory:
+                if (event.type == sf::Event::KeyPressed) {
+                    if (event.key.code == sf::Keyboard::Enter) {
+                        startGame();
+                    }
+                    else if (event.key.code == sf::Keyboard::Escape) {
+                        state = GameState::Menu;
+                    }
                 }
                 break;
         }
@@ -253,6 +291,16 @@ namespace {
         }
         return damage;
     }
+
+    // Damage done this frame by a Combat to its own owner
+    float ownerDamage(const Combat& combat, const Prisoner& owner) {
+        float damage = 0.f;
+        for (const Combat::Blast& blast : combat.blasts()) {
+            if (!blast.hurtsOwner) continue;
+            if (length(owner.getPosition() - blast.position) < blast.radius + Prisoner::getRadius()) damage += blast.damage;
+        }
+        return damage;
+    }
 }
 
 // The guards appear on a circle around `around`
@@ -284,9 +332,16 @@ void Game::updateGuards(const sf::Time deltaTime) {
     // 1. Each guard thinks, moves and shoots
     for (Guard& guard : guards) {
         Prisoner& body = guard.bot.getBody();
-        guard.bot.update(deltaTime, prisoner, map);
+        const bool smoke = combat.smokeBetween(body.getPosition(), prisoner.getPosition());
+        guard.bot.update(deltaTime, prisoner, map, smoke);
         guard.combat.update(deltaTime, body, map, weaponGeometry(body));
         guard.view.update(deltaTime, body, body.isHidden(map));
+    }
+
+    // Mines: they also explode under the enemies of their owner
+    for (Guard& guard : guards) {
+        combat.triggerMines(guard.bot.getBody().getPosition());
+        guard.combat.triggerMines(prisoner.getPosition());
     }
 
     // 2. Bullets that touch someone: player -> guards, guards -> player
@@ -300,6 +355,9 @@ void Game::updateGuards(const sf::Time deltaTime) {
         hurtGuard(guard, areaDamage(combat, guard.bot.getBody()));
         prisoner.takeDamage(areaDamage(guard.combat, prisoner));
     }
+
+    // A mine also hurts the one who placed it
+    prisoner.takeDamage(ownerDamage(combat, prisoner));
 
     // 4. Nobody overlaps: player <-> guards, then guards <-> guards
     for (std::size_t i = 0; i < guards.size(); ++i) {
@@ -329,7 +387,13 @@ void Game::update(sf::Time deltaTime) {
         updateGuards(deltaTime);
 
         if (prisoner.isDead()) {   // dead: back to the menu
-            state = GameState::Menu;
+            state = GameState::Defeat;
+            resetScreenView();
+            return;
+        }
+
+        if (guards.empty()) {
+            state = GameState::Victory;
             resetScreenView();
             return;
         }
@@ -412,6 +476,27 @@ void Game::drawHud() {
              20, c.x, bottom - 24.f, PARCHMENT, 2.f);
 }
 
+void Game::drawVictory() {
+    resetScreenView();
+    drawDim(window);
+
+    const sf::Vector2f c = windowCenter(window);
+    drawText(window, font, "Victoire !", 90, c.x, c.y - 80.f, WALL_LIGHT, 5.f);
+    drawText(window, font, "Tu as éliminé tous les gardes", 36, c.x, c.y + 10.f, PARCHMENT, 3.f);
+    drawText(window, font, "Entrée : rejouer   Échap : menu", 28, c.x, c.y + 80.f, PARCHMENT, 2.f);
+}
+
+
+void Game::drawDefeat() {
+    resetScreenView();
+    drawDim(window);
+
+    const sf::Vector2f c = windowCenter(window);
+    drawText(window, font, "Défaite", 90, c.x, c.y - 80.f, HEALTH_LOW, 5.f);
+    drawText(window, font, "Tu n'as pas survécu", 36, c.x, c.y + 10.f, PARCHMENT, 3.f);
+    drawText(window, font, "Entrée : rejouer   Échap : menu", 28, c.x, c.y + 80.f, PARCHMENT, 2.f);
+}
+
 void Game::render() {
     window.clear(sf::Color(30, 30, 30));
 
@@ -441,6 +526,15 @@ void Game::render() {
                 resetScreenView();
                 options.draw(window, font, settings);
             }
+            break;
+
+        case GameState::Victory:
+            drawWorld();
+            drawVictory();
+            break;
+        case GameState::Defeat:
+            drawWorld();
+            drawDefeat();
             break;
     }
 

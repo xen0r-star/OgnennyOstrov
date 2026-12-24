@@ -35,13 +35,13 @@ Bot::Bot(const unsigned int seed) : rng(seed) {
 }
 
 // ---------- Le chef d'orchestre : percevoir, décider, agir ----------
-void Bot::update(const sf::Time dt, const Prisoner& target, const Map& map) {
+void Bot::update(const sf::Time dt, const Prisoner& target, const Map& map, const bool smoke) {
     const float seconds = dt.asSeconds();
     timeInState += seconds;
     trigger = false;
 
     // 1. PERCEVOIR
-    const bool seen = sees(target, map);
+    const bool seen = sees(target, map, smoke);
     if (seen) lastSeen = target.getPosition();
     const float distance = length(target.getPosition() - body.getPosition());
 
@@ -151,7 +151,7 @@ float Bot::shootRange() const {
     return weapon != nullptr ? weapon->range * 0.9f : 0.f;
 }
 
-bool Bot::sees(const Prisoner& target, const Map& map) const {
+bool Bot::sees(const Prisoner& target, const Map& map, const bool smoke) const {
     const sf::Vector2f toTarget = target.getPosition() - body.getPosition();
     const float distance = length(toTarget);
     if (distance < 1.f) return true;
@@ -161,6 +161,7 @@ bool Bot::sees(const Prisoner& target, const Map& map) const {
     if (distance > FEEL_RANGE) {
         if (dot(facing, toTarget / distance) < VIEW_COS) return false;            // pas devant lui
         if (target.isHidden(map)) return false;                                   // caché dans un buisson
+        if (smoke) return false;                                                  // caché par la fumée
     }
 
     // Un mur entre nous ? castRay donne la distance du premier obstacle
