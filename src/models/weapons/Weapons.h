@@ -226,12 +226,12 @@ namespace Weapons {
         .Magazine(1)
         .Reload(2);
 
-    inline constexpr auto ROCKET_LAUNCHER = Weapon("Rocket launcher", WeaponKind::Ranged)
+    inline constexpr auto ROCKET_LAUNCHER = Weapon("Minigun rocket launcher", WeaponKind::Ranged)
         .Style(AttackStyle::Rocket).Speed(1100).Blast(125)
         .Damage(120)
         .FireRate(25)
         .Range(700)
-        .Magazine(10000)
+        .Magazine(1000)
         .Reload(3)
         .Automatic();
 
