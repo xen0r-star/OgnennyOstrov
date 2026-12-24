@@ -54,6 +54,26 @@ void MenuView::draw(sf::RenderWindow& window, const sf::Font& font) {
         drawButton(window, font, buttonArea(i, center), BUTTON_LABELS[i], i == selection);
     }
 
+    const sf::FloatRect multi = buttonArea(1, center);
+    const float right = multi.left + multi.width - 3;
+    const float top = multi.top + 3;
+
+    sf::ConvexShape ribbon(4);
+    ribbon.setPoint(0, {right - 50, top});
+    ribbon.setPoint(1, {right - 22, top});
+    ribbon.setPoint(2, {right, top + 22});
+    ribbon.setPoint(3, {right, top + 50});
+    ribbon.setFillColor(WALL_LIGHT);
+    window.draw(ribbon);
+
+    sf::Text soon("SOON", font, 13);
+    soon.setFillColor(INK);
+    const sf::FloatRect bounds = soon.getLocalBounds();
+    soon.setOrigin(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2);
+    soon.setPosition(right - 18, top + 18);
+    soon.setRotation(45);
+    window.draw(soon);
+
     // Small green pawn in front of the selected button
     sf::CircleShape pawn(10);
     pawn.setFillColor(sf::Color(53, 194, 122));
