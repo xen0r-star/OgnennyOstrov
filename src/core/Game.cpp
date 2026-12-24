@@ -123,22 +123,60 @@ void Game::openPause() {
 }
 
 namespace {
+    void detectDevice(const sf::Event& event, bool& usingPad) {
+        if (event.type == sf::Event::JoystickButtonPressed) usingPad = true;
+
+        if (event.type == sf::Event::JoystickMoved && std::abs(event.joystickMove.position) > 50.f &&
+            event.joystickMove.axis != sf::Joystick::Z && event.joystickMove.axis != sf::Joystick::R) {
+            usingPad = true;
+        }
+
+        if (event.type == sf::Event::KeyPressed || event.type == sf::Event::MouseButtonPressed ||
+            event.type == sf::Event::MouseMoved) {
+            usingPad = false;
+        }
+    }
+
     void padToKeyboard(sf::Event& event, const bool playing) {
         sf::Keyboard::Key key = sf::Keyboard::Unknown;
 
         if (event.type == sf::Event::JoystickButtonPressed) {
             const unsigned int button = event.joystickButton.button;
 
-            if (button == 0 && playing)  key = sf::Keyboard::E;
+            if ((button == 0 || button == 1) && playing) key = sf::Keyboard::E;
             if (button == 0 && !playing) key = sf::Keyboard::Enter;
             if (button == 1 && !playing) key = sf::Keyboard::Escape;
             if (button == 2 && playing)  key = sf::Keyboard::R;
             if (button == 7)             key = sf::Keyboard::Escape;
         }
 
-        if (event.type == sf::Event::JoystickMoved && event.joystickMove.axis == sf::Joystick::PovY) {
-            if (event.joystickMove.position > 50.f)  key = sf::Keyboard::Up;
-            if (event.joystickMove.position < -50.f) key = sf::Keyboard::Down;
+        if (event.type == sf::Event::JoystickMoved) {
+            const sf::Joystick::Axis axis = event.joystickMove.axis;
+            const float position = event.joystickMove.position;
+
+            // Directional pad
+            if (axis == sf::Joystick::PovY) {
+                if (position > 50.f)  key = sf::Keyboard::Up;
+                if (position < -50.f) key = sf::Keyboard::Down;
+            }
+            if (axis == sf::Joystick::PovX) {
+                if (position > 50.f)  key = sf::Keyboard::Right;
+                if (position < -50.f) key = sf::Keyboard::Left;
+            }
+
+            // Left joystick
+            if (axis == sf::Joystick::X || axis == sf::Joystick::Y) {
+                static bool heldX = false;
+                static bool heldY = false;
+                bool& held = axis == sf::Joystick::X ? heldX : heldY;
+
+                if (std::abs(position) < 30.f) held = false;
+                else if (std::abs(position) > 60.f && !held) {
+                    held = true;
+                    if (axis == sf::Joystick::X) key = position > 0.f ? sf::Keyboard::Right : sf::Keyboard::Left;
+                    else                         key = position > 0.f ? sf::Keyboard::Down : sf::Keyboard::Up;
+                }
+            }
         }
 
         if (key == sf::Keyboard::Unknown) return;
@@ -153,7 +191,11 @@ void Game::processEvents() {
 
     sf::Event event;
     while (window.pollEvent(event)) {
+        detectDevice(event, usingPad);
         padToKeyboard(event, state == GameState::Playing);
+
+        if (event.type == sf::Event::KeyPressed) options.showSelection = true;
+        if (event.type == sf::Event::MouseMoved || event.type == sf::Event::MouseButtonPressed) options.showSelection = false;
         if (event.type == sf::Event::Closed) {
             window.close();
             continue;
@@ -472,7 +514,10 @@ void Game::drawHud() {
         drawText(window, font, ammo, 30, c.x, bottom - 60.f, prisoner.isReloading() ? WALL_LIGHT : PARCHMENT, 3.f);
     }
 
-    drawText(window, font, "Clic gauche : attaquer   R : recharger   E : ouvrir porte / coffre",
+    const std::string controls = usingPad
+        ? "RT : attaquer   X : recharger   A / B : ouvrir porte / coffre"
+        : "Clic gauche : attaquer   R : recharger   E : ouvrir porte / coffre";
+    drawText(window, font, controls,
              20, c.x, bottom - 24.f, PARCHMENT, 2.f);
 }
 
@@ -483,7 +528,7 @@ void Game::drawVictory() {
     const sf::Vector2f c = windowCenter(window);
     drawText(window, font, "Victoire !", 90, c.x, c.y - 80.f, WALL_LIGHT, 5.f);
     drawText(window, font, "Tu as éliminé tous les gardes", 36, c.x, c.y + 10.f, PARCHMENT, 3.f);
-    drawText(window, font, "Entrée : rejouer   Échap : menu", 28, c.x, c.y + 80.f, PARCHMENT, 2.f);
+    drawText(window, font, usingPad ? "A : rejouer   B : menu" : "Entrée : rejouer   Échap : menu", 28, c.x, c.y + 80.f, PARCHMENT, 2.f);
 }
 
 
@@ -494,7 +539,7 @@ void Game::drawDefeat() {
     const sf::Vector2f c = windowCenter(window);
     drawText(window, font, "Défaite", 90, c.x, c.y - 80.f, HEALTH_LOW, 5.f);
     drawText(window, font, "Tu n'as pas survécu", 36, c.x, c.y + 10.f, PARCHMENT, 3.f);
-    drawText(window, font, "Entrée : rejouer   Échap : menu", 28, c.x, c.y + 80.f, PARCHMENT, 2.f);
+    drawText(window, font, usingPad ? "A : rejouer   B : menu" : "Entrée : rejouer   Échap : menu", 28, c.x, c.y + 80.f, PARCHMENT, 2.f);
 }
 
 void Game::render() {
