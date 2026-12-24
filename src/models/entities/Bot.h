@@ -4,11 +4,14 @@
 #include <SFML/System/Time.hpp>
 #include <SFML/System/Vector2.hpp>
 #include <random>
+#include <vector>
 
 #include "models/entities/Prisoner.h"
 #include "models/map/Tile.h"
 
-enum class BotState { Patrol, Suspicious, Chase, Shoot, Search };
+// Les humeurs du bot (voir Bot.cpp) :
+// Explore = va vers une caisse, Hunt = court vers un ennemi révélé, Avoid = s'écarte d'un gardien, Flee = fuit (peu de PV)
+enum class BotState { Patrol, Suspicious, Chase, Shoot, Search, Hunt, Explore, Avoid, Flee };
 
 // Un bot = un prisonnier (le corps) + un cerveau qui remplace le clavier et la souris
 class Bot {
@@ -18,6 +21,12 @@ public:
     // smoke : un nuage de fumée se trouve entre lui et la cible
     void update(sf::Time dt, const Prisoner& target, const Map& map, bool smoke);
     void alert(sf::Vector2f position);   // il a été touché : il va voir d'où ça vient
+    void hunt(sf::Vector2f position, const Map& map);   // un gardien a révélé quelqu'un là : il y court
+    void explore(sf::Vector2f chest, const Map& map);   // il va ouvrir cette caisse
+    void avoid(sf::Vector2f warden);                    // un gardien regarde vers lui : il s'écarte
+
+    [[nodiscard]] bool isIdle() const { return state == BotState::Patrol && exploreDelay <= 0.f; }   // libre de partir explorer
+    [[nodiscard]] bool sees(const Prisoner& target, const Map& map, bool smoke) const;
 
     Prisoner& getBody() { return body; }
     [[nodiscard]] const Prisoner& getBody() const { return body; }
@@ -29,13 +38,15 @@ private:
     void chase(bool sees, float distance);
     void shoot(float dt, bool sees, float distance);
     void search(bool sees);
+    void followPath(bool sees, float speed);
+    void moveAway(float speed, BotState after, float duration);
 
     // Outils
     void moveTowards(sf::Vector2f point, float speedFactor);
     void lookAt(sf::Vector2f point);
     void stop();
-    [[nodiscard]] bool sees(const Prisoner& target, const Map& map, bool smoke) const;
     [[nodiscard]] float shootRange() const;
+    [[nodiscard]] bool isWeak() const;
     bool pickPatrolPoint(const Map& map);
     float randomBetween(float min, float max);
     void changeState(BotState newState);
@@ -55,6 +66,16 @@ private:
     bool hasPatrolPoint = false;
     float patrolTime = 0.f;          // depuis combien de temps il marche vers ce point
     float pause = 0.f;               // pause entre deux points
+
+    // Chasse : les points à suivre jusqu'à la position révélée
+    std::vector<sf::Vector2f> path;
+    std::size_t nextPoint = 0;
+
+    // Éviter / fuir : le point dont il s'éloigne (un gardien, un ennemi)
+    sf::Vector2f danger;
+
+    // Explorer : s'il n'a pas trouvé de chemin vers une caisse, il attend un peu avant de réessayer
+    float exploreDelay = 0.f;
 
     // Tir
     float shotTimer = 0.f;           // temps avant le prochain tir
