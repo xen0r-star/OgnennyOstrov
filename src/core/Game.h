@@ -76,6 +76,7 @@ private:
     OptionsView options;
     PauseView pause;
     bool optionsFromPause = false;
+    bool usingPad = false;
 
     sf::Cursor arrowCursor;
     sf::Cursor handCursor;

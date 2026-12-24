@@ -27,7 +27,22 @@ OptionsView::OptionsView() {
 }
 
 void OptionsView::handleEvent(const sf::Event& event, const sf::RenderWindow& window, Settings& settings) {
-    if (event.type == sf::Event::KeyPressed && event.key.code == sf::Keyboard::Escape) back = true;
+    if (event.type == sf::Event::KeyPressed) {
+        if (event.key.code == sf::Keyboard::Escape) back = true;
+        if (event.key.code == sf::Keyboard::Down) selection = (selection + 1) % 4;
+        if (event.key.code == sf::Keyboard::Up)   selection = (selection + 3) % 4;
+        if (event.key.code == sf::Keyboard::Enter && selection == 3) back = true;
+
+        int step = 0;
+        if (event.key.code == sf::Keyboard::Left)  step = -1;
+        if (event.key.code == sf::Keyboard::Right) step = 1;
+        if (step != 0) {
+            if (selection == 0) settings.changeBrightness(step * 10);
+            if (selection == 1) settings.changeVolume(step * 10);
+            if (selection == 2) settings.character = (settings.character + CHARACTER_COUNT + step) % CHARACTER_COUNT;
+        }
+    }
+
     if (event.type != sf::Event::MouseButtonPressed) return;
 
     const sf::Vector2f c = windowCenter(window);
@@ -83,5 +98,13 @@ void OptionsView::draw(sf::RenderWindow& window, const sf::Font& font, const Set
         window.draw(sprite);
     }
 
-    drawButton(window, font, backButton(c), "Retour");
+    drawButton(window, font, backButton(c), "Retour", showSelection && selection == 3);
+
+    const float rowY[4] = {brightnessMinus(c).top, volumeMinus(c).top, characterPrevious(c).top, backButton(c).top};
+    sf::CircleShape pawn(10);
+    pawn.setFillColor(sf::Color(53, 194, 122));
+    pawn.setOutlineThickness(4);
+    pawn.setOutlineColor(sf::Color::White);
+    pawn.setPosition(c.x - 208, rowY[selection] + 18);
+    if (showSelection) window.draw(pawn);
 }
