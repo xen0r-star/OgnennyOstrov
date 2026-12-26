@@ -837,6 +837,20 @@ namespace {
     }
 }
 
+bool unstick(Prisoner& p, const Map& map) {
+    if (Prisoner::canStandAt(p.getPosition(), map)) return true;
+    for (float d = 2.f; d <= 40.f; d += 2.f) {
+        for (const sf::Vector2f offset : {sf::Vector2f(d, 0.f), sf::Vector2f(-d, 0.f),
+                                          sf::Vector2f(0.f, d), sf::Vector2f(0.f, -d)}) {
+            if (Prisoner::canStandAt(p.getPosition() + offset, map)) {
+                p.pushBy(offset, map);
+                return true;
+            }
+                                          }
+    }
+    return false;
+}
+
 void Game::tryOpenDoor() {
     const sf::Vector2f pos = prisoner.getPosition();
 
@@ -869,16 +883,22 @@ void Game::tryOpenDoor() {
         }
     }
 
-    if (door == nullptr) return;
+    if (door ==nullptr) return;
 
-    if (sameTexture(*door, Tiles::WALL_DOORWAY_OPEN)) {
-        if (doorX == px && doorY == py) return;
-        door->texture = Tiles::WALL_DOORWAY_CLOSE.texture;
-    } else {
-        door->texture = Tiles::WALL_DOORWAY_OPEN.texture;
-    }
-
+    const GameMap::Texture previous = door->texture;
+    door->texture = sameTexture(*door, Tiles::WALL_DOORWAY_OPEN) ? Tiles::WALL_DOORWAY_CLOSE.texture
+                                                                 : Tiles::WALL_DOORWAY_OPEN.texture;
     MapGenerator::buildCellCollision(map, doorX, doorY);
+
+    bool allowed = std::all_of(guards.begin(), guards.end(), [this](const Guard& guard) {
+        return Prisoner::canStandAt(guard.bot.getBody().getPosition(), map);
+    });
+    allowed = allowed && unstick(prisoner, map);
+
+    if (!allowed) {   // quelqu'un gêne : on annule
+        door->texture = previous;
+        MapGenerator::buildCellCollision(map, doorX, doorY);
+    }
 }
 
 // Opens the closest closed chest within reach of `who` (the player with E, or an opponent) and gives him its weapon
