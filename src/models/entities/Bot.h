@@ -6,7 +6,7 @@
 #include <random>
 #include <vector>
 
-#include "models/entities/Prisoner.h"
+#include "models/entities/Character.h"
 #include "models/map/Tile.h"
 
 // Les humeurs du bot (voir Bot.cpp) :
@@ -14,22 +14,22 @@
 enum class BotState { Patrol, Suspicious, Chase, Shoot, Search, Hunt, Explore, Avoid, Flee };
 
 // Un bot = un prisonnier (le corps) + un cerveau qui remplace le clavier et la souris
-class Bot {
+enum class BotType { Patrol, Chaser, Random };
+
+class Bot : public Character {
 public:
-    explicit Bot(unsigned int seed);
+    explicit Bot(unsigned int seed, BotType type = BotType::Patrol);
 
     // smoke : un nuage de fumée se trouve entre lui et la cible
-    void update(sf::Time dt, const Prisoner& target, const Map& map, bool smoke);
+    void setTarget(const Character& newTarget, bool smoke) { target = &newTarget; targetInSmoke = smoke; }
+    void update(sf::Time dt, const Map& map) override;
     void alert(sf::Vector2f position);   // il a été touché : il va voir d'où ça vient
     void hunt(sf::Vector2f position, const Map& map);   // un gardien a révélé quelqu'un là : il y court
     void explore(sf::Vector2f chest, const Map& map);   // il va ouvrir cette caisse
     void avoid(sf::Vector2f warden);                    // un gardien regarde vers lui : il s'écarte
 
     [[nodiscard]] bool isIdle() const { return state == BotState::Patrol && exploreDelay <= 0.f; }   // libre de partir explorer
-    [[nodiscard]] bool sees(const Prisoner& target, const Map& map, bool smoke) const;
-
-    Prisoner& getBody() { return body; }
-    [[nodiscard]] const Prisoner& getBody() const { return body; }
+    [[nodiscard]] bool sees(const Character& target, const Map& map, bool smoke) const;
 
 private:
     // Une fonction par état
@@ -51,7 +51,9 @@ private:
     float randomBetween(float min, float max);
     void changeState(BotState newState);
 
-    Prisoner body{{0.f, 0.f}};
+    BotType type;
+    const Character* target = nullptr;
+    bool targetInSmoke = false;
     std::mt19937 rng;
 
     // Cerveau

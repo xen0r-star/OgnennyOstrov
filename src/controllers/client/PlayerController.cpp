@@ -34,7 +34,7 @@ namespace {
     }
 }
 
-void PlayerController::update(Prisoner& prisoner, const sf::RenderWindow& window, const sf::View& camera) {
+void PlayerController::update(Character& prisoner, const sf::RenderWindow& window, const sf::View& camera) {
     static sf::Clock clock;
     static float aimAngle = 0.f;
     const float dt = std::min(clock.restart().asSeconds(), 0.05f);

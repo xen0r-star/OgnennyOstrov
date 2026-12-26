@@ -1,7 +1,7 @@
 #include "models/map/PathFinding.h"
 
 #include "core/Config.h"
-#include "models/entities/Prisoner.h"
+#include "models/entities/Character.h"
 #include <algorithm>
 #include <cmath>
 #include <queue>
@@ -29,7 +29,7 @@ std::vector<sf::Vector2f> findPath(const Map& map, const sf::Vector2f from, cons
     // cameFrom[case] = la case d'où on est arrivé (-1 = pas encore visitée)
     std::vector<int> cameFrom(map.width * map.height, -1);
     const auto index = [&map](const sf::Vector2i c) { return c.y * map.width + c.x; };
-    const auto walkable = [&](const sf::Vector2i c) { return inside(c) && Prisoner::canStandAt(cellCenter(c), map); };
+    const auto walkable = [&](const sf::Vector2i c) { return inside(c) && Character::canStandAt(cellCenter(c), map); };
 
     std::queue<sf::Vector2i> toVisit;
     toVisit.push(start);

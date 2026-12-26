@@ -23,7 +23,7 @@ namespace Weapons {
         {{ &ASSAULT_RIFLE, &SNIPER, &DOUBLE_BARREL, &LMG, &MINIGUN, &FLAMETHROWER, &GRENADE_LAUNCHER, &ROCKET_LAUNCHER, &C4 }},
     }};
 
-    // Indice d'une arme dans Weapons::ALL (celui que Prisoner::setWeapon attend), -1 si absente
+    // Indice d'une arme dans Weapons::ALL (celui que Character::setWeapon attend), -1 si absente
     constexpr int indexOf(const Weapon* weapon) {
         for (std::size_t i = 0; i < ALL.size(); ++i) {
             if (ALL[i] == weapon) return static_cast<int>(i);

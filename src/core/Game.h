@@ -16,8 +16,9 @@
 
 #include "controllers/client/PlayerController.h"
 #include "models/entities/Bot.h"
-#include "models/entities/Prisoner.h"
-#include "models/entities/Warden.h"
+#include "models/entities/Player.h"
+#include "models/entities/Character.h"
+#include "models/entities/Guardian.h"
 #include "models/weapons/Combat.h"
 
 #include <vector>
@@ -42,14 +43,14 @@ struct Opponent {
 
 // Somebody who fights: the player or an opponent (his body, and what his weapon fires)
 struct Fighter {
-    Prisoner* body;
+    Character* body;
     Combat* combat;
     Opponent* opponent;   // nullptr for the player
 };
 
 // A warden of the prison: he walks along the paths and reveals the prisoners he sees
 struct WardenUnit {
-    Warden warden;
+    Guardian warden;
     PrisonerView view;
 };
 
@@ -79,16 +80,16 @@ private:
     void spawnOpponents(int seed);
     void spawnWardens(int seed);
     void updateWardens(sf::Time deltaTime);
-    void drawVisionCone(const Warden& warden);
-    void drawRevealMarker(const Prisoner& target);
-    void drawOffscreenArrow(const Prisoner& target);
+    void drawVisionCone(const Guardian& warden);
+    void drawRevealMarker(const Character& target);
+    void drawOffscreenArrow(const Character& target);
     void updateOpponents(sf::Time deltaTime);
     std::vector<Fighter> fighters();
-    const Prisoner& chooseTarget(const Opponent& self, const std::vector<Fighter>& everybody) const;
+    const Character& chooseTarget(const Opponent& self, const std::vector<Fighter>& everybody) const;
     bool smokeBetween(sf::Vector2f from, sf::Vector2f to, const std::vector<Fighter>& everybody) const;
     void hurt(const Fighter& victim, float damage, const Fighter& attacker);
     void updateBotGoals();
-    bool openChestNear(Prisoner& who);
+    bool openChestNear(Character& who);
 
     sf::RenderWindow window;
     sf::View camera;
@@ -112,7 +113,7 @@ private:
     Map map;
     MapView mapView;
 
-    Prisoner prisoner{{0.f, 0.f}};
+    Player prisoner{{0.f, 0.f}};
     PrisonerView prisonerView;
     Combat combat;
     CombatView combatView;
