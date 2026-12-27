@@ -14,7 +14,9 @@ namespace {
         const auto same = [&](const GameMap::Tile& ref) {
             return tile.texture.col == ref.texture.col && tile.texture.row == ref.texture.row;
         };
-        return same(Tiles::RAIL_STRAIGHT) || same(Tiles::RAIL_CURVE) || same(Tiles::RAIL_CROSSROADS);
+        return same(Tiles::RAIL_STRAIGHT) || same(Tiles::RAIL_CURVE) || same(Tiles::RAIL_CROSSROADS) ||
+               same(Tiles::WALL_DOORWAY_OPEN) || same(Tiles::WALL_DOORWAY_CLOSE) ||
+               same(Tiles::WALL_DOOR_FRAME) || same(Tiles::WALL_BROKEN_DOOR);
     }
 
     bool isBush(const GameMap::Tile& tile) {

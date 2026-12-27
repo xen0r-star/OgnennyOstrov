@@ -1,7 +1,7 @@
 #ifndef OGNENNYOSTROV_PRISONERVIEW_H
 #define OGNENNYOSTROV_PRISONERVIEW_H
 
-#include "models/entities/Prisoner.h"
+#include "models/entities/Character.h"
 #include "SFML/Graphics/RenderWindow.hpp"
 #include "SFML/Graphics/Texture.hpp"
 #include <string>
@@ -13,8 +13,8 @@ public:
     explicit PrisonerView(const std::string& texturePath = "assets/textures/player.png");
 
     void reset(sf::Vector2f position);
-    void update(sf::Time dt, const Prisoner& prisoner, bool hidden);
-    void draw(sf::RenderWindow& window, const Prisoner& prisoner, int character) const;
+    void update(sf::Time dt, const Character& prisoner, bool hidden);
+    void draw(sf::RenderWindow& window, const Character& prisoner, int character) const;
 
     [[nodiscard]] const sf::Texture& getWeaponTexture() const { return weaponTexture; }
     [[nodiscard]] float getWeaponTexelScale() const { return weaponTexelScale; }

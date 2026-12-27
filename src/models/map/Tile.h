@@ -67,6 +67,7 @@ namespace GameMap {
         int weapon = -1 ;
         int tier = 0 ; // palier 0 = commun , 1 = rare , 2 epique
         bool opened = false;
+        void open() { opened = true; }
     };
 
     struct SpawnPoint {
@@ -76,10 +77,12 @@ namespace GameMap {
 }
 
 struct MapCell {
+    [[nodiscard]] bool isWalkable() const { return hitboxes.empty(); }
+
     std::vector<GameMap::Tile> layers;
 
-    std::vector<Hitbox::Polygon> hitboxes;    // shapes that block movement (in pixels, world coordinates)
-    std::vector<GameMap::HideZone> hideZones; // bushes: the player is hidden inside these circles
+    std::vector<Hitbox::Polygon> hitboxes;
+    std::vector<GameMap::HideZone> hideZones;
 };
 
 struct Map {

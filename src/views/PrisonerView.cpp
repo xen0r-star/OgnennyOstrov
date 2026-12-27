@@ -29,7 +29,7 @@ namespace {
     constexpr float RAISE_SPEED = 20.f;       // How fast the weapon goes up / down
 
     // The wall ray must reach as far as the longest weapon
-    static_assert(WeaponAtlas::longestReach() * ATLAS_UNIT + WeaponAtlas::WALL_TOLERANCE <= Prisoner::WALL_PROBE_LENGTH,
+    static_assert(WeaponAtlas::longestReach() * ATLAS_UNIT + WeaponAtlas::WALL_TOLERANCE <= Character::WALL_PROBE_LENGTH,
                   "Prisoner::WALL_PROBE_LENGTH is shorter than the longest weapon");
 
     constexpr float HIDDEN_ALPHA = 110.f;  // Player opacity in a bush (0-255)
@@ -63,7 +63,7 @@ namespace {
     }
 
     // nullptr = bare hands (also once a grenade / mine has left the hands)
-    const WeaponAtlas::Sprite* visibleWeapon(const Prisoner& prisoner) {
+    const WeaponAtlas::Sprite* visibleWeapon(const Character& prisoner) {
         const Weapons::Weapon* type = prisoner.getWeaponType();
         if (type != nullptr && isThrownOrPlaced(type->style) && prisoner.getAmmo() <= 0 &&
             prisoner.getShotAge() > RELEASE_TIME) {
@@ -72,7 +72,7 @@ namespace {
         return WeaponAtlas::find(prisoner.getWeapon());
     }
 
-    Motion motionFor(const Weapons::Weapon& weapon, const Prisoner& prisoner, const float time) {
+    Motion motionFor(const Weapons::Weapon& weapon, const Character& prisoner, const float time) {
         Motion motion;
         const float age = prisoner.getShotAge();
 
@@ -186,7 +186,7 @@ void PrisonerView::reset(const sf::Vector2f position) {
     raiseAmount = 0.f;
 }
 
-void PrisonerView::update(const sf::Time dt, const Prisoner& prisoner, const bool hidden) {
+void PrisonerView::update(const sf::Time dt, const Character& prisoner, const bool hidden) {
     const float seconds = std::max(dt.asSeconds(), 0.0001f);
     const sf::Vector2f delta = prisoner.getPosition() - lastPosition;
     lastPosition = prisoner.getPosition();
@@ -208,7 +208,7 @@ void PrisonerView::update(const sf::Time dt, const Prisoner& prisoner, const boo
     raiseAmount += (targetRaise - raiseAmount) * (1.f - std::exp(-RAISE_SPEED * seconds));
 }
 
-void PrisonerView::draw(sf::RenderWindow& window, const Prisoner& prisoner, int character) const {
+void PrisonerView::draw(sf::RenderWindow& window, const Character& prisoner, int character) const {
     character = std::clamp(character, 0, SKIN_COUNT - 1);
     const sf::Vector2f pos = prisoner.getPosition();
 

@@ -26,7 +26,7 @@ void Combat::clear() {
     shakeAmount = 0.f;
 }
 
-void Combat::update(const sf::Time dt, Prisoner& prisoner, const Map& map, const Geometry& geometry) {
+void Combat::update(const sf::Time dt, Character& prisoner, const Map& map, const Geometry& geometry) {
     const float seconds = dt.asSeconds();
     blastList.clear();
     meleeList.clear();
@@ -87,11 +87,11 @@ sf::Vector2f Combat::safeMuzzle(const sf::Vector2f center, const sf::Vector2f ta
     if (distance < 0.001f) return center;
 
     direction = direction / distance;
-    const float hit = Prisoner::castRay(center, direction, distance, map);
+    const float hit = Character::castRay(center, direction, distance, map);
     return hit < distance ? center + direction * std::max(0.f, hit - 3.f) : target;
 }
 
-void Combat::handleTrigger(Prisoner& prisoner, const Map& map, const Geometry& geometry) {
+void Combat::handleTrigger(Character& prisoner, const Map& map, const Geometry& geometry) {
     const Weapons::Weapon* weapon = prisoner.getWeaponType();
     if (weapon == nullptr || !prisoner.wantsToFire()) return;
 
@@ -108,7 +108,7 @@ void Combat::handleTrigger(Prisoner& prisoner, const Map& map, const Geometry& g
     fire(prisoner, *weapon, map, geometry);
 }
 
-void Combat::fire(const Prisoner& prisoner, const Weapons::Weapon& weapon, const Map& map, const Geometry& geometry) {
+void Combat::fire(const Character& prisoner, const Weapons::Weapon& weapon, const Map& map, const Geometry& geometry) {
     const sf::Vector2f center = prisoner.getPosition();
     const sf::Vector2f aim = prisoner.getAimDirection();
     const sf::Vector2f side(-aim.y, aim.x);
@@ -145,7 +145,7 @@ void Combat::fire(const Prisoner& prisoner, const Weapons::Weapon& weapon, const
             break;
 
         case Style::Taser: {
-            const float length = std::min(weapon.range, Prisoner::castRay(muzzle, aim, weapon.range, map));
+            const float length = std::min(weapon.range, Character::castRay(muzzle, aim, weapon.range, map));
             Effect bolt = makeEffect(EffectKind::Bolt, muzzle, 0.f, 0.18f);
             bolt.target = muzzle + aim * length;
             effectList.push_back(bolt);
@@ -193,7 +193,7 @@ void Combat::fire(const Prisoner& prisoner, const Weapons::Weapon& weapon, const
     }
 }
 
-void Combat::spawnShots(const Prisoner& prisoner, const Weapons::Weapon& weapon, const sf::Vector2f muzzle,
+void Combat::spawnShots(const Character& prisoner, const Weapons::Weapon& weapon, const sf::Vector2f muzzle,
                         const sf::Vector2f aim, const sf::Vector2f side) {
     const int count = std::max(weapon.pellets, 1);
 
@@ -279,7 +279,7 @@ void Combat::updateProjectiles(const float seconds, const Map& map) {
         if (speed > 0.f && movingTime > 0.f) {
             direction = p.velocity / speed;
             const float step = speed * movingTime;
-            const float hit = Prisoner::castRay(p.position, direction, step, map);
+            const float hit = Character::castRay(p.position, direction, step, map);
             if (hit < step) {
                 p.position += direction * std::max(0.f, hit - 1.f);
                 hitWall = true;

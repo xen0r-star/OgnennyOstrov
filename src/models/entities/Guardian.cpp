@@ -1,4 +1,4 @@
-#include "models/entities/Warden.h"
+#include "models/entities/Guardian.h"
 
 #include "core/Config.h"
 #include "models/map/Tiles.h"
@@ -12,7 +12,7 @@ namespace {
 
     float length(const sf::Vector2f v) { return std::sqrt(v.x * v.x + v.y * v.y); }
 
-    sf::Vector2f cellCenter(const sf::Vector2i cell) {
+    sf::Vector2f pathCenter(const sf::Vector2i cell) {
         return {static_cast<float>(cell.x * TILE_STEP) + TILE_SIZE / 2.f,
                 static_cast<float>(cell.y * TILE_STEP) + TILE_SIZE / 2.f};
     }
@@ -23,13 +23,13 @@ namespace {
     }
 }
 
-Warden::Warden(const sf::Vector2i startCell, const unsigned int seed)
-    : rng(seed), cell(startCell), previousCell(startCell) {
-    body = Prisoner(cellCenter(startCell));
+Guardian::Guardian(const sf::Vector2i startCell, const unsigned int seed)
+    : Character({0.f, 0.f}), rng(seed), cell(startCell), previousCell(startCell) {
+    position = pathCenter(startCell);
 }
 
 // Une case de chemin = une case avec une tuile de chemin (les allées grises entre les bâtiments)
-bool Warden::isPathCell(const Map& map, const int x, const int y) {
+bool Guardian::isPathCell(const Map& map, const int x, const int y) {
     if (x < 0 || y < 0 || x >= map.width || y >= map.height) return false;
 
     static const GameMap::Tile PATHS[] = {
@@ -45,27 +45,27 @@ bool Warden::isPathCell(const Map& map, const int x, const int y) {
     return false;
 }
 
-void Warden::update(const sf::Time dt, const Map& map) {
+void Guardian::update(const sf::Time dt, const Map& map) {
     time += dt.asSeconds();
 
     // Arrivé au centre de sa case : il choisit la suivante
-    const sf::Vector2f toCell = cellCenter(cell) - body.getPosition();
+    const sf::Vector2f toCell = pathCenter(cell) - getPosition();
     if (length(toCell) < 8.f) chooseNextCell(map);
 
     // Il marche vers sa case...
-    const sf::Vector2f toTarget = cellCenter(cell) - body.getPosition();
+    const sf::Vector2f toTarget = pathCenter(cell) - getPosition();
     const float distance = length(toTarget);
     const sf::Vector2f direction = distance > 0.001f ? toTarget / distance : facing;
-    body.setDirection(direction * WALK);
+    setDirection(direction * WALK);
 
     // ...et regarde devant lui en tournant la tête de gauche à droite
     facing = rotate(direction, std::sin(time * LOOK_SPEED) * LOOK_SWEEP);
-    body.setAimDirection(facing);
-    body.update(dt, map);
+    setAimDirection(facing);
+    Character::update(dt, map);
 }
 
 // Il prend un chemin voisin au hasard, sans revenir en arrière (sauf cul-de-sac)
-void Warden::chooseNextCell(const Map& map) {
+void Guardian::chooseNextCell(const Map& map) {
     const sf::Vector2i neighbours[4] = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
     std::vector<sf::Vector2i> choices;
@@ -73,7 +73,7 @@ void Warden::chooseNextCell(const Map& map) {
         const sf::Vector2i next = cell + step;
         if (next == previousCell) continue;
         if (!isPathCell(map, next.x, next.y)) continue;
-        if (!Prisoner::canStandAt(cellCenter(next), map)) continue;   // chemin bouché (caisse, mur...)
+        if (!Character::canStandAt(pathCenter(next), map)) continue;   // chemin bouché (caisse, mur...)
         choices.push_back(next);
     }
 
@@ -85,14 +85,14 @@ void Warden::chooseNextCell(const Map& map) {
 }
 
 // Le gardien voit un prisonnier s'il regarde vers lui et que le prisonnier n'est pas caché dans un buisson
-bool Warden::sees(const Prisoner& target, const Map& map) const {
+bool Guardian::detectPrisoner(const Character& target, const Map& map) const {
     return !target.isHidden(map) && looksAt(target.getPosition(), VIEW_RANGE, map);
 }
 
 // Ce point est-il dans son cône, à moins de `range`, sans mur entre eux ?
 // (les bots s'en servent avec une portée un peu plus grande, pour s'écarter avant d'être vus)
-bool Warden::looksAt(const sf::Vector2f point, const float range, const Map& map) const {
-    const sf::Vector2f toPoint = point - body.getPosition();
+bool Guardian::looksAt(const sf::Vector2f point, const float range, const Map& map) const {
+    const sf::Vector2f toPoint = point - getPosition();
     const float distance = length(toPoint);
     if (distance < 1.f) return true;
     if (distance > range) return false;                                       // trop loin
@@ -102,5 +102,5 @@ bool Warden::looksAt(const sf::Vector2f point, const float range, const Map& map
     const float cosAngle = direction.x * facing.x + direction.y * facing.y;
     if (cosAngle < std::cos(VIEW_ANGLE / 2.f * DEG_TO_RAD)) return false;     // pas dans son cône
 
-    return Prisoner::castRay(body.getPosition(), direction, distance, map) >= distance;   // un mur entre eux ?
+    return Character::castRay(getPosition(), direction, distance, map) >= distance;   // un mur entre eux ?
 }

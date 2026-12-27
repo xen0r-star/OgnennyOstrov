@@ -1,7 +1,7 @@
 #ifndef OGNENNYOSTROV_COMBAT_H
 #define OGNENNYOSTROV_COMBAT_H
 
-#include "models/entities/Prisoner.h"
+#include "models/entities/Character.h"
 #include "models/weapons/Weapons.h"
 #include <SFML/System/Time.hpp>
 #include <SFML/System/Vector2.hpp>
@@ -75,7 +75,7 @@ public:
     static float meleeDuration(const Weapons::Weapon& weapon);   // seconds, also used by the player animation
 
     void clear();
-    void update(sf::Time dt, Prisoner& prisoner, const Map& map, const Geometry& geometry);
+    void update(sf::Time dt, Character& prisoner, const Map& map, const Geometry& geometry);
     sf::Vector2f shakeOffset();   // camera shake near explosions
 
     // Projectiles that touch this circle hit it: they disappear (rockets explode)
@@ -113,9 +113,9 @@ private:
     static bool isThrown(Style style);
     static sf::Vector2f safeMuzzle(sf::Vector2f center, sf::Vector2f target, const Map& map);
 
-    void handleTrigger(Prisoner& prisoner, const Map& map, const Geometry& geometry);
-    void fire(const Prisoner& prisoner, const Weapons::Weapon& weapon, const Map& map, const Geometry& geometry);
-    void spawnShots(const Prisoner& prisoner, const Weapons::Weapon& weapon, sf::Vector2f muzzle,
+    void handleTrigger(Character& prisoner, const Map& map, const Geometry& geometry);
+    void fire(const Character& prisoner, const Weapons::Weapon& weapon, const Map& map, const Geometry& geometry);
+    void spawnShots(const Character& prisoner, const Weapons::Weapon& weapon, sf::Vector2f muzzle,
                     sf::Vector2f aim, sf::Vector2f side);
 
     void updateProjectiles(float seconds, const Map& map);
