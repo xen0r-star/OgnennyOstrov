@@ -13,6 +13,7 @@
 #include "views/PrisonerView.h"
 #include "views/CombatView.h"
 #include "views/FogView.h"
+#include "views/HudView.h"
 
 #include "controllers/client/PlayerController.h"
 #include "models/entities/Bot.h"
@@ -82,7 +83,6 @@ private:
     void updateWardens(sf::Time deltaTime);
     void drawVisionCone(const Guardian& warden);
     void drawRevealMarker(const Character& target);
-    void drawOffscreenArrow(const Character& target);
     void updateOpponents(sf::Time deltaTime);
     std::vector<Fighter> fighters();
     const Character& chooseTarget(const Opponent& self, const std::vector<Fighter>& everybody) const;
@@ -118,10 +118,12 @@ private:
     Combat combat;
     CombatView combatView;
     FogView fogView;
+    HudView hudView;
     PlayerController playerController;
 
     std::vector<Opponent> opponents;
     std::vector<WardenUnit> wardens;
+    int kills = 0;   // opponents eliminated by the player in this game
     float periodicRevealTimer = PERIODIC_REVEAL_INTERVAL;   // time before everybody's position is revealed
 };
 

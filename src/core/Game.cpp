@@ -53,6 +53,7 @@ Game::Game() {
 void Game::startGame() {
     optionsFromPause = false;
     combat.clear();
+    kills = 0;
     playerController.disarm();
 
     const int seed = static_cast<int>(std::time(nullptr));
@@ -516,7 +517,9 @@ bool Game::smokeBetween(const sf::Vector2f from, const sf::Vector2f to, const st
 // Somebody is hit: he loses health, and an opponent knows where the shot comes from
 void Game::hurt(const Fighter& victim, const float damage, const Fighter& attacker) {
     if (damage <= 0.f) return;
+    const bool wasAlive = victim.body->isAlive();
     victim.body->takeDamage(damage);
+    if (wasAlive && !victim.body->isAlive() && attacker.opponent == nullptr) ++kills;   // killed by the player
     if (victim.opponent != nullptr) victim.opponent->bot.alert(attacker.body->getPosition());
 }
 
@@ -678,27 +681,6 @@ void Game::drawRevealMarker(const Character& target) {
     window.draw(ring);
 }
 
-// A revealed opponent outside of the screen: a red arrow around the middle of the screen points to him
-void Game::drawOffscreenArrow(const Character& target) {
-    const sf::Vector2f toTarget = target.getPosition() - prisoner.getPosition();
-    const float distance = length(toTarget);
-    if (distance < CAMERA_VISIBLE_HEIGHT / 2.f) return;   // close enough to be seen on the screen
-
-    const sf::Vector2f direction = toTarget / distance;
-    const sf::Vector2f tip = windowCenter(window) + direction * 330.f;   // 330 px from the middle, towards him
-
-    sf::ConvexShape arrow(3);   // a triangle that points to the right...
-    arrow.setPoint(0, {22.f, 0.f});
-    arrow.setPoint(1, {-14.f, -16.f});
-    arrow.setPoint(2, {-14.f, 16.f});
-    arrow.setPosition(tip);
-    arrow.setRotation(std::atan2(direction.y, direction.x) * 180.f / 3.14159265f);   // ...turned towards him
-    arrow.setFillColor(sf::Color(230, 40, 40));
-    arrow.setOutlineColor(INK);
-    arrow.setOutlineThickness(3.f);
-    window.draw(arrow);
-}
-
 // Small health bar above a opponent, only once he is hurt
 void Game::drawOpponentHealth(const Opponent& opponent) {
     const Character& body = opponent.bot;
@@ -712,47 +694,15 @@ void Game::drawOpponentHealth(const Opponent& opponent) {
     drawHealthBar(window, position.x - WIDTH / 2.f, y, WIDTH, HEIGHT, body.getHealth() / Character::MAX_HEALTH);
 }
 
-// Test HUD : weapon, ammo and controls
+// Gathers what the HUD shows; HudView does the drawing
 void Game::drawHud() {
     resetScreenView();
-    const sf::Vector2f c = windowCenter(window);
-    const float bottom = c.y + 600.f;
 
-    // Health bar, with "75 / 100" written on it
-    constexpr float BAR_WIDTH = 400.f;
-    constexpr float BAR_HEIGHT = 28.f;
-    const float barY = bottom - 155.f;
-    drawHealthBar(window, c.x - BAR_WIDTH / 2.f, barY, BAR_WIDTH, BAR_HEIGHT, prisoner.getHealth() / Character::MAX_HEALTH);
-
-    const std::string health = std::to_string(static_cast<int>(std::ceil(prisoner.getHealth()))) + " / " +
-                               std::to_string(static_cast<int>(Character::MAX_HEALTH));
-    drawText(window, font, health, 22, c.x, barY + BAR_HEIGHT / 2.f, PARCHMENT, 2.f);
-
-    const Weapons::Weapon* weapon = prisoner.getWeaponType();
-    drawText(window, font, weapon != nullptr ? weapon->name : "Mains nues", 34, c.x, bottom - 100.f, PARCHMENT, 4.f);
-
-    if (weapon != nullptr && weapon->magazine > 0) {
-        const std::string ammo = prisoner.isReloading()
-            ? "Rechargement..."
-            : std::to_string(prisoner.getAmmo()) + " / " + std::to_string(weapon->magazine);
-        drawText(window, font, ammo, 30, c.x, bottom - 60.f, prisoner.isReloading() ? WALL_LIGHT : PARCHMENT, 3.f);
-    }
-
-    // Position reveal
+    HudData data{prisoner, {}, static_cast<int>(opponents.size()) + 1, kills, periodicRevealTimer};
     for (const Opponent& opponent : opponents) {
-        if (opponent.bot.isRevealed()) drawOffscreenArrow(opponent.bot);
+        if (opponent.bot.isRevealed()) data.revealedEnemies.push_back(&opponent.bot);
     }
-    if (prisoner.isRevealed()) {
-        drawText(window, font, "Ta position est révélée !", 40, c.x, c.y - 430.f, HEALTH_LOW, 4.f);
-    }
-    const std::string nextReveal = "Localisation dans " + std::to_string(static_cast<int>(std::ceil(periodicRevealTimer))) + " s";
-    drawText(window, font, nextReveal, 24, c.x, c.y - 490.f, PARCHMENT, 2.f);
-
-    const std::string controls = usingPad
-        ? "RT : attaquer   X : recharger   A / B : ouvrir porte / coffre"
-        : "Clic gauche : attaquer   R : recharger   E : ouvrir porte / coffre";
-    drawText(window, font, controls,
-             20, c.x, bottom - 24.f, PARCHMENT, 2.f);
+    hudView.draw(window, font, data);
 }
 
 void Game::drawVictory() {
