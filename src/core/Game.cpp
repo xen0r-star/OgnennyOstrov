@@ -61,8 +61,6 @@ void Game::startGame() {
     prisoner = Prisoner({0.f, 0.f});   // new prisoner: full health
 
 
-    const sf::Vector2f mapCenter(static_cast<float>(map.width * TILE_STEP) / 2.f,
-                                 static_cast<float>(map.height * TILE_STEP) / 2.f);
     const GameMap::SpawnPoint& spawn = map.spawns[0];
     const sf::Vector2f spawnPos(static_cast<float>(spawn.x * TILE_STEP) + TILE_SIZE / 2.f,
                                 static_cast<float>(spawn.y * TILE_STEP) + TILE_SIZE / 2.f);
@@ -70,7 +68,9 @@ void Game::startGame() {
         std::cerr << "No free spot found to spawn the prisoner" << std::endl;
     }
 
-    spawnGuards(mapCenter, seed);
+    spawnOpponents(seed);
+    spawnWardens(seed);
+    periodicRevealTimer = PERIODIC_REVEAL_INTERVAL;
 
     updateCamera();
     followPlayer(sf::Time::Zero, true); // Snap the camera to the player position at the start of the game
@@ -231,7 +231,7 @@ void Game::processEvents() {
                         openPause();
                     }
                     else if (event.key.code == sf::Keyboard::E) {
-                        if (!tryOpenChest()) tryOpenDoor();
+                        if (!openChestNear(prisoner)) tryOpenDoor();
                     }
                     else if (event.key.code == sf::Keyboard::R) {
                         prisoner.startReload();
@@ -290,8 +290,19 @@ namespace {
         return geometry;
     }
 
-    constexpr int GUARD_COUNT = 3;
-    constexpr float GUARD_SPAWN_DISTANCE = 8.f * TILE_STEP;   // distance between the player and the guards at the start
+    constexpr int OPPONENT_COUNT = 3;                              // the 3 other prisoners
+    constexpr int WARDEN_COUNT = 5;
+    constexpr float WARDEN_MIN_DISTANCE = 10.f * TILE_STEP;        // no warden right next to the player at the start
+
+    sf::Vector2f chestCenter(const GameMap::Chest& chest) {
+        return {static_cast<float>(chest.x * TILE_STEP) + TILE_SIZE / 2.f,
+                static_cast<float>(chest.y * TILE_STEP) + TILE_SIZE / 2.f};
+    }
+
+    sf::Vector2f spawnPosition(const GameMap::SpawnPoint& spawn) {
+        return {static_cast<float>(spawn.x * TILE_STEP) + TILE_SIZE / 2.f,
+                static_cast<float>(spawn.y * TILE_STEP) + TILE_SIZE / 2.f};
+    }
 
     float length(const sf::Vector2f v) { return std::sqrt(v.x * v.x + v.y * v.y); }
 
@@ -345,75 +356,221 @@ namespace {
     }
 }
 
-// The guards appear on a circle around `around`
-void Game::spawnGuards(const sf::Vector2f around, const int seed) {
-    guards.clear();
-    std::mt19937 rng(seed);
-    std::uniform_real_distribution<float> randomAngle(0.f, 6.2832f);
+// The opponents are dropped in the other corners of the map (the player has the first one)
+void Game::spawnOpponents(const int seed) {
+    opponents.clear();
 
-    for (int i = 0; i < GUARD_COUNT; ++i) {
-        Guard guard{Bot(static_cast<unsigned int>(seed) + i + 1), PrisonerView("assets/textures/bot.png"), Combat()};
+    for (int i = 0; i < OPPONENT_COUNT; ++i) {
+        Opponent opponent{Bot(static_cast<unsigned int>(seed) + i + 1), PrisonerView(), Combat(),
+                          (settings.character + 1 + i) % 4};   // a skin different from the player's
 
-        const float angle = randomAngle(rng);
-        const sf::Vector2f spot = around + sf::Vector2f(std::cos(angle), std::sin(angle)) * GUARD_SPAWN_DISTANCE;
-        guard.bot.getBody().moveToNearestFreeSpot(spot, map);
-        guard.view.reset(guard.bot.getBody().getPosition());
+        const GameMap::SpawnPoint& spawn = map.spawns[(i + 1) % map.spawns.size()];
+        opponent.bot.getBody().moveToNearestFreeSpot(spawnPosition(spawn), map);
+        opponent.view.reset(opponent.bot.getBody().getPosition());
 
-        guards.push_back(guard);
+        opponents.push_back(opponent);
     }
 }
 
-// A guard that is hit loses health and knows where the shot comes from
-void Game::hurtGuard(Guard& guard, const float damage) {
-    if (damage <= 0.f) return;
-    guard.bot.getBody().takeDamage(damage);
-    guard.bot.alert(prisoner.getPosition());
+// The wardens start on random path cells, not too close to the player
+void Game::spawnWardens(const int seed) {
+    wardens.clear();
+    std::mt19937 rng(static_cast<unsigned int>(seed) * 7u);
+
+    // All the path cells far enough from the player
+    std::vector<sf::Vector2i> pathCells;
+    for (int y = 0; y < map.height; ++y) {
+        for (int x = 0; x < map.width; ++x) {
+            const sf::Vector2f center(static_cast<float>(x * TILE_STEP) + TILE_SIZE / 2.f,
+                                      static_cast<float>(y * TILE_STEP) + TILE_SIZE / 2.f);
+            const bool farFromPlayer = length(center - prisoner.getPosition()) > WARDEN_MIN_DISTANCE;
+            if (Warden::isPathCell(map, x, y) && farFromPlayer && Prisoner::canStandAt(center, map)) {
+                pathCells.push_back({x, y});
+            }
+        }
+    }
+    if (pathCells.empty()) return;
+
+    // We mix them and take the first ones: a random cell for each warden
+    std::shuffle(pathCells.begin(), pathCells.end(), rng);
+    for (int i = 0; i < WARDEN_COUNT && i < static_cast<int>(pathCells.size()); ++i) {
+        WardenUnit unit{Warden(pathCells[i], rng()), PrisonerView("assets/textures/warden.png")};
+        unit.view.reset(unit.warden.getBody().getPosition());
+        wardens.push_back(unit);
+    }
 }
 
-void Game::updateGuards(const sf::Time deltaTime) {
-    // 1. Each guard thinks, moves and shoots
-    for (Guard& guard : guards) {
-        Prisoner& body = guard.bot.getBody();
-        const bool smoke = combat.smokeBetween(body.getPosition(), prisoner.getPosition());
-        guard.bot.update(deltaTime, prisoner, map, smoke);
-        guard.combat.update(deltaTime, body, map, weaponGeometry(body));
-        guard.view.update(deltaTime, body, body.isHidden(map));
-    }
+// Reveal rules:
+// - a warden who sees a prisoner reveals him for REVEAL_DURATION, then can't spot him again for SPOT_COOLDOWN
+// - every PERIODIC_REVEAL_INTERVAL, everybody is revealed
+// - the opponents run to where somebody was revealed
+void Game::updateWardens(const sf::Time deltaTime) {
+    for (WardenUnit& unit : wardens) {
+        unit.warden.update(deltaTime, map);
+        unit.view.update(deltaTime, unit.warden.getBody(), false);
 
-    // Mines: they also explode under the enemies of their owner
-    for (Guard& guard : guards) {
-        combat.triggerMines(guard.bot.getBody().getPosition());
-        guard.combat.triggerMines(prisoner.getPosition());
-    }
-
-    // 2. Bullets that touch someone: player -> guards, guards -> player
-    for (Guard& guard : guards) {
-        hurtGuard(guard, combat.hitCharacter(guard.bot.getBody().getPosition(), Prisoner::getRadius()));
-        prisoner.takeDamage(guard.combat.hitCharacter(prisoner.getPosition(), Prisoner::getRadius()));
-    }
-
-    // 3. Melee blows and explosions of this frame (after 2: a rocket that hits someone explodes in 2)
-    for (Guard& guard : guards) {
-        hurtGuard(guard, areaDamage(combat, guard.bot.getBody()));
-        prisoner.takeDamage(areaDamage(guard.combat, prisoner));
-    }
-
-    // A mine also hurts the one who placed it
-    prisoner.takeDamage(ownerDamage(combat, prisoner));
-
-    // 4. Nobody overlaps: player <-> guards, then guards <-> guards
-    for (std::size_t i = 0; i < guards.size(); ++i) {
-        separate(prisoner, guards[i].bot.getBody(), map);
-        for (std::size_t j = i + 1; j < guards.size(); ++j) {
-            separate(guards[i].bot.getBody(), guards[j].bot.getBody(), map);
+        if (prisoner.canBeSpotted() && unit.warden.sees(prisoner, map)) prisoner.spot();
+        for (Opponent& opponent : opponents) {
+            Prisoner& body = opponent.bot.getBody();
+            if (body.canBeSpotted() && unit.warden.sees(body, map)) body.spot();
         }
     }
 
-    // 5. Dead guards disappear
-    guards.erase(std::remove_if(guards.begin(), guards.end(),
-                                [](const Guard& guard) { return guard.bot.getBody().isDead(); }),
-                 guards.end());
+    periodicRevealTimer -= deltaTime.asSeconds();
+    if (periodicRevealTimer <= 0.f) {
+        periodicRevealTimer = PERIODIC_REVEAL_INTERVAL;
+        prisoner.reveal();
+        for (Opponent& opponent : opponents) opponent.bot.getBody().reveal();
+    }
+
+    // Chasser: when somebody has just been revealed, each opponent runs to the closest one
+    // (to where he is now, not where he will be: no cheating)
+    const std::vector<Fighter> everybody = fighters();
+    for (Opponent& hunter : opponents) {
+        const Prisoner& body = hunter.bot.getBody();
+        const Prisoner* closest = nullptr;
+        for (const Fighter& other : everybody) {
+            if (other.body == &body || !other.body->justRevealed()) continue;
+            if (closest == nullptr || length(other.body->getPosition() - body.getPosition()) < length(closest->getPosition() - body.getPosition())) {
+                closest = other.body;
+            }
+        }
+        if (closest != nullptr) hunter.bot.hunt(closest->getPosition(), map);
+    }
+
+    // The wardens are bodies too: nobody walks through them
+    for (WardenUnit& unit : wardens) {
+        separate(prisoner, unit.warden.getBody(), map);
+        for (Opponent& opponent : opponents) separate(opponent.bot.getBody(), unit.warden.getBody(), map);
+    }
 }
+
+// What the opponents do when they are not fighting: Éviter (the wardens) and Explorer (the chests)
+void Game::updateBotGoals() {
+    for (Opponent& opponent : opponents) {
+        Prisoner& body = opponent.bot.getBody();
+
+        // Éviter: a warden is about to see him (his cone + a 200 px margin) -> he moves away
+        for (const WardenUnit& unit : wardens) {
+            if (unit.warden.looksAt(body.getPosition(), Warden::VIEW_RANGE + 200.f, map)) {
+                opponent.bot.avoid(unit.warden.getBody().getPosition());
+            }
+        }
+
+        // Explorer: nothing to do -> he walks to the closest closed chest
+        if (opponent.bot.isIdle()) {
+            const GameMap::Chest* closest = nullptr;
+            float bestDistance = 0.f;
+            for (const GameMap::Chest& chest : map.chests) {
+                if (chest.opened) continue;
+                const float distance = length(chestCenter(chest) - body.getPosition());
+                if (closest == nullptr || distance < bestDistance) {
+                    closest = &chest;
+                    bestDistance = distance;
+                }
+            }
+            if (closest != nullptr) opponent.bot.explore(chestCenter(*closest), map);
+        }
+
+        // Next to a closed chest: he opens it and takes the weapon
+        openChestNear(body);
+    }
+}
+
+// Everybody who fights: the player first, then the opponents
+std::vector<Fighter> Game::fighters() {
+    std::vector<Fighter> everybody = {{&prisoner, &combat, nullptr}};
+    for (Opponent& opponent : opponents) everybody.push_back({&opponent.bot.getBody(), &opponent.combat, &opponent});
+    return everybody;
+}
+
+// Chacun pour soi: an opponent fights the closest enemy he sees (the player or another opponent).
+// If he sees nobody, the closest enemy.
+const Prisoner& Game::chooseTarget(const Opponent& self, const std::vector<Fighter>& everybody) const {
+    const Prisoner& body = self.bot.getBody();
+    const Prisoner* closestSeen = nullptr;
+    const Prisoner* closest = nullptr;
+
+    for (const Fighter& other : everybody) {
+        if (other.body == &body) continue;   // not himself
+        const float distance = length(other.body->getPosition() - body.getPosition());
+
+        if (closest == nullptr || distance < length(closest->getPosition() - body.getPosition())) closest = other.body;
+
+        const bool seen = self.bot.sees(*other.body, map, smokeBetween(body.getPosition(), other.body->getPosition(), everybody));
+        if (seen && (closestSeen == nullptr || distance < length(closestSeen->getPosition() - body.getPosition()))) {
+            closestSeen = other.body;
+        }
+    }
+    return closestSeen != nullptr ? *closestSeen : *closest;
+}
+
+// Is there smoke (thrown by anybody) between these two points?
+bool Game::smokeBetween(const sf::Vector2f from, const sf::Vector2f to, const std::vector<Fighter>& everybody) const {
+    for (const Fighter& fighter : everybody) {
+        if (fighter.combat->smokeBetween(from, to)) return true;
+    }
+    return false;
+}
+
+// Somebody is hit: he loses health, and an opponent knows where the shot comes from
+void Game::hurt(const Fighter& victim, const float damage, const Fighter& attacker) {
+    if (damage <= 0.f) return;
+    victim.body->takeDamage(damage);
+    if (victim.opponent != nullptr) victim.opponent->bot.alert(attacker.body->getPosition());
+}
+
+void Game::updateOpponents(const sf::Time deltaTime) {
+    std::vector<Fighter> everybody = fighters();
+
+    // 1. Each opponent chooses his enemy, thinks, moves and shoots
+    for (Opponent& opponent : opponents) {
+        Prisoner& body = opponent.bot.getBody();
+        const Prisoner& target = chooseTarget(opponent, everybody);
+        const bool smoke = smokeBetween(body.getPosition(), target.getPosition(), everybody);
+
+        opponent.bot.update(deltaTime, target, map, smoke);
+        opponent.combat.update(deltaTime, body, map, weaponGeometry(body));
+        opponent.view.update(deltaTime, body, body.isHidden(map));
+    }
+
+    // 2. Mines explode under the enemies of their owner
+    for (Fighter& owner : everybody) {
+        for (Fighter& other : everybody) {
+            if (other.body != owner.body) owner.combat->triggerMines(other.body->getPosition());
+        }
+    }
+
+    // 3. Bullets that touch someone: everybody against everybody, never yourself
+    for (Fighter& victim : everybody) {
+        for (Fighter& attacker : everybody) {
+            if (attacker.body == victim.body) continue;
+            hurt(victim, attacker.combat->hitCharacter(victim.body->getPosition(), Prisoner::getRadius()), attacker);
+        }
+    }
+
+    // 4. Melee blows and explosions of this frame (after 3: a rocket that hits someone explodes in 3)
+    for (Fighter& victim : everybody) {
+        for (Fighter& attacker : everybody) {
+            if (attacker.body == victim.body) continue;
+            hurt(victim, areaDamage(*attacker.combat, *victim.body), attacker);
+        }
+        victim.body->takeDamage(ownerDamage(*victim.combat, *victim.body));   // his own mine hurts him too
+    }
+
+    // 5. Nobody overlaps
+    for (std::size_t i = 0; i < everybody.size(); ++i) {
+        for (std::size_t j = i + 1; j < everybody.size(); ++j) {
+            separate(*everybody[i].body, *everybody[j].body, map);
+        }
+    }
+
+    // 6. Dead opponents disappear (after this, `everybody` points to old places: we don't use it any more)
+    opponents.erase(std::remove_if(opponents.begin(), opponents.end(),
+                                [](const Opponent& opponent) { return opponent.bot.getBody().isDead(); }),
+                 opponents.end());
+}
+
 
 void Game::update(sf::Time deltaTime) {
     if (state == GameState::Options && options.back) {
@@ -426,7 +583,9 @@ void Game::update(sf::Time deltaTime) {
         playerController.update(prisoner, window, camera);
         prisoner.update(deltaTime, map);
         combat.update(deltaTime, prisoner, map, weaponGeometry(prisoner));
-        updateGuards(deltaTime);
+        updateOpponents(deltaTime);
+        updateWardens(deltaTime);
+        updateBotGoals();
 
         if (prisoner.isDead()) {   // dead: back to the menu
             state = GameState::Defeat;
@@ -434,7 +593,7 @@ void Game::update(sf::Time deltaTime) {
             return;
         }
 
-        if (guards.empty()) {
+        if (opponents.empty()) {
             state = GameState::Victory;
             resetScreenView();
             return;
@@ -458,26 +617,90 @@ void Game::drawWorld() {
     window.setView(camera);
 
     mapView.drawGround(window, map);
+    for (const WardenUnit& unit : wardens) drawVisionCone(unit.warden);
+
     const sf::Texture& weapons = prisonerView.getWeaponTexture();
     const float texelScale = prisonerView.getWeaponTexelScale();
 
     // Below the characters (scorch marks, mines...), then the characters, then above them (bullets, explosions...)
     combatView.drawGround(window, combat, weapons, texelScale);
-    for (const Guard& guard : guards) combatView.drawGround(window, guard.combat, weapons, texelScale);
+    for (const Opponent& opponent : opponents) combatView.drawGround(window, opponent.combat, weapons, texelScale);
 
-    for (const Guard& guard : guards) guard.view.draw(window, guard.bot.getBody(), 0);
-    for (const Guard& guard : guards) drawGuardHealth(guard);
+    for (const WardenUnit& unit : wardens) unit.view.draw(window, unit.warden.getBody(), 0);
+    for (const Opponent& opponent : opponents) opponent.view.draw(window, opponent.bot.getBody(), opponent.skin);
+    for (const Opponent& opponent : opponents) drawOpponentHealth(opponent);
     prisonerView.draw(window, prisoner, settings.character);
 
     combatView.drawAir(window, combat, weapons, texelScale);
-    for (const Guard& guard : guards) combatView.drawAir(window, guard.combat, weapons, texelScale);
+    for (const Opponent& opponent : opponents) combatView.drawAir(window, opponent.combat, weapons, texelScale);
     mapView.drawOverlay(window, map);
     fogView.draw(window, prisoner.getPosition());
+
+    // Drawn after the fog: a revealed position is seen by everyone, even through walls
+    if (prisoner.isRevealed()) drawRevealMarker(prisoner);
+    for (const Opponent& opponent : opponents) {
+        if (opponent.bot.getBody().isRevealed()) drawRevealMarker(opponent.bot.getBody());
+    }
 }
 
-// Small health bar above a guard, only once he is hurt
-void Game::drawGuardHealth(const Guard& guard) {
-    const Prisoner& body = guard.bot.getBody();
+// What the warden sees: a fan of rays, each one stopped by the first wall
+void Game::drawVisionCone(const Warden& warden) {
+    constexpr int RAYS = 24;
+    constexpr float DEG_TO_RAD = 3.14159265f / 180.f;
+    const sf::Color color(230, 70, 50, 55);   // transparent red
+
+    const sf::Vector2f eye = warden.getBody().getPosition();
+    const sf::Vector2f facing = warden.getFacing();
+    const float facingAngle = std::atan2(facing.y, facing.x);
+
+    sf::VertexArray cone(sf::TriangleFan);
+    cone.append(sf::Vertex(eye, color));
+    for (int i = 0; i <= RAYS; ++i) {
+        const float angle = facingAngle + (static_cast<float>(i) / RAYS - 0.5f) * Warden::VIEW_ANGLE * DEG_TO_RAD;
+        const sf::Vector2f ray(std::cos(angle), std::sin(angle));
+        const float reach = Prisoner::castRay(eye, ray, Warden::VIEW_RANGE, map);
+        cone.append(sf::Vertex(eye + ray * reach, color));
+    }
+    window.draw(cone);
+}
+
+// Red ring around a revealed prisoner
+void Game::drawRevealMarker(const Prisoner& target) {
+    const float radius = Prisoner::getRadius() + 18.f;
+
+    sf::CircleShape ring(radius);
+    ring.setOrigin(radius, radius);   // the circle is centered on the prisoner
+    ring.setPosition(target.getPosition());
+    ring.setFillColor(sf::Color(220, 40, 40, 60));
+    ring.setOutlineColor(sf::Color(230, 40, 40));
+    ring.setOutlineThickness(6.f);
+    window.draw(ring);
+}
+
+// A revealed opponent outside of the screen: a red arrow around the middle of the screen points to him
+void Game::drawOffscreenArrow(const Prisoner& target) {
+    const sf::Vector2f toTarget = target.getPosition() - prisoner.getPosition();
+    const float distance = length(toTarget);
+    if (distance < CAMERA_VISIBLE_HEIGHT / 2.f) return;   // close enough to be seen on the screen
+
+    const sf::Vector2f direction = toTarget / distance;
+    const sf::Vector2f tip = windowCenter(window) + direction * 330.f;   // 330 px from the middle, towards him
+
+    sf::ConvexShape arrow(3);   // a triangle that points to the right...
+    arrow.setPoint(0, {22.f, 0.f});
+    arrow.setPoint(1, {-14.f, -16.f});
+    arrow.setPoint(2, {-14.f, 16.f});
+    arrow.setPosition(tip);
+    arrow.setRotation(std::atan2(direction.y, direction.x) * 180.f / 3.14159265f);   // ...turned towards him
+    arrow.setFillColor(sf::Color(230, 40, 40));
+    arrow.setOutlineColor(INK);
+    arrow.setOutlineThickness(3.f);
+    window.draw(arrow);
+}
+
+// Small health bar above a opponent, only once he is hurt
+void Game::drawOpponentHealth(const Opponent& opponent) {
+    const Prisoner& body = opponent.bot.getBody();
     if (body.getHealth() >= Prisoner::MAX_HEALTH) return;
 
     constexpr float WIDTH = 70.f;
@@ -514,6 +737,16 @@ void Game::drawHud() {
         drawText(window, font, ammo, 30, c.x, bottom - 60.f, prisoner.isReloading() ? WALL_LIGHT : PARCHMENT, 3.f);
     }
 
+    // Position reveal
+    for (const Opponent& opponent : opponents) {
+        if (opponent.bot.getBody().isRevealed()) drawOffscreenArrow(opponent.bot.getBody());
+    }
+    if (prisoner.isRevealed()) {
+        drawText(window, font, "Ta position est révélée !", 40, c.x, c.y - 430.f, HEALTH_LOW, 4.f);
+    }
+    const std::string nextReveal = "Localisation dans " + std::to_string(static_cast<int>(std::ceil(periodicRevealTimer))) + " s";
+    drawText(window, font, nextReveal, 24, c.x, c.y - 490.f, PARCHMENT, 2.f);
+
     const std::string controls = usingPad
         ? "RT : attaquer   X : recharger   A / B : ouvrir porte / coffre"
         : "Clic gauche : attaquer   R : recharger   E : ouvrir porte / coffre";
@@ -527,7 +760,7 @@ void Game::drawVictory() {
 
     const sf::Vector2f c = windowCenter(window);
     drawText(window, font, "Victoire !", 90, c.x, c.y - 80.f, WALL_LIGHT, 5.f);
-    drawText(window, font, "Tu as éliminé tous les gardes", 36, c.x, c.y + 10.f, PARCHMENT, 3.f);
+    drawText(window, font, "Tu t'es évadé : tu es le dernier prisonnier en vie", 36, c.x, c.y + 10.f, PARCHMENT, 3.f);
     drawText(window, font, usingPad ? "A : rejouer   B : menu" : "Entrée : rejouer   Échap : menu", 28, c.x, c.y + 80.f, PARCHMENT, 2.f);
 }
 
@@ -648,8 +881,9 @@ void Game::tryOpenDoor() {
     MapGenerator::buildCellCollision(map, doorX, doorY);
 }
 
-bool Game::tryOpenChest() {
-    const sf::Vector2f pos = prisoner.getPosition();
+// Opens the closest closed chest within reach of `who` (the player with E, or an opponent) and gives him its weapon
+bool Game::openChestNear(Prisoner& who) {
+    const sf::Vector2f pos = who.getPosition();
 
     // Le coffre fermé le plus proche
     GameMap::Chest* nearest = nullptr;
@@ -683,7 +917,7 @@ bool Game::tryOpenChest() {
 
     // Prendre l'arme (indice dans Weapons::ALL)
     nearest->opened = true;
-    prisoner.setWeapon(nearest->weapon);
+    who.setWeapon(nearest->weapon);
 
     // Collision du coffre ouvert
     MapGenerator::buildCellCollision(map, nearest->x, nearest->y);

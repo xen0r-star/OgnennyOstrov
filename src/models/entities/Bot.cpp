@@ -1,6 +1,7 @@
 #include "models/entities/Bot.h"
 
 #include "core/Config.h"
+#include "models/map/PathFinding.h"
 #include "models/weapons/Weapons.h"
 #include <cmath>
 
@@ -16,6 +17,13 @@ namespace {
     constexpr float AIM_TIME = 0.4f;         // il vise avant son premier tir (le temps de bouger)
     constexpr float SHOT_INTERVAL = 0.9f;    // temps entre deux tirs
     constexpr float SEARCH_TIME = 5.f;       // durée de la recherche
+    constexpr float HUNT_TIME = 45.f;        // s'il n'est pas arrivé au bout de 45 s (bloqué), il abandonne
+    constexpr float HUNT = 0.9f;             // vitesse quand il court vers une position révélée (toujours moins vite que toi)
+    constexpr float WEAK_HEALTH = 30.f;      // sous 30 PV, il fuit au lieu de se battre
+    constexpr float FLEE_TIME = 4.f;         // il fuit pendant 4 s
+    constexpr float AVOID_TIME = 1.5f;       // il s'écarte d'un gardien pendant 1,5 s
+    constexpr float STRAFE = 0.3f;           // vitesse quand il se décale en tirant
+    constexpr float STRAFE_TIME = 1.5f;      // il change de côté toutes les 1,5 s
 
     float length(const sf::Vector2f v) { return std::sqrt(v.x * v.x + v.y * v.y); }
 
@@ -38,6 +46,7 @@ Bot::Bot(const unsigned int seed) : rng(seed) {
 void Bot::update(const sf::Time dt, const Prisoner& target, const Map& map, const bool smoke) {
     const float seconds = dt.asSeconds();
     timeInState += seconds;
+    exploreDelay -= seconds;
     trigger = false;
 
     // 1. PERCEVOIR
@@ -46,6 +55,12 @@ void Bot::update(const sf::Time dt, const Prisoner& target, const Map& map, cons
     const float distance = length(target.getPosition() - body.getPosition());
 
     // 2 + 3. DÉCIDER ET AGIR
+    // Peu de PV et un ennemi en vue : il fuit au lieu de se battre
+    if (seen && isWeak() && state != BotState::Flee) {
+        danger = lastSeen;
+        changeState(BotState::Flee);
+    }
+
     switch (state) {
         case BotState::Patrol:
             if (seen) changeState(BotState::Suspicious);
@@ -55,6 +70,10 @@ void Bot::update(const sf::Time dt, const Prisoner& target, const Map& map, cons
         case BotState::Chase:      chase(seen, distance);             break;
         case BotState::Shoot:      shoot(seconds, seen, distance);    break;
         case BotState::Search:     search(seen);                      break;
+        case BotState::Hunt:       followPath(seen, HUNT);                       break;
+        case BotState::Explore:    followPath(seen, WALK);                       break;
+        case BotState::Avoid:      moveAway(RUN, BotState::Patrol, AVOID_TIME);  break;
+        case BotState::Flee:       moveAway(RUN, BotState::Patrol, FLEE_TIME);   break;
     }
 
     // Le corps fait le reste, comme pour le joueur : murs, cadence de tir, munitions, rechargement
@@ -65,7 +84,34 @@ void Bot::update(const sf::Time dt, const Prisoner& target, const Map& map, cons
 
 void Bot::alert(const sf::Vector2f position) {
     lastSeen = position;
-    if (state == BotState::Patrol || state == BotState::Suspicious) changeState(BotState::Search);
+    danger = position;
+    if (state == BotState::Flee) return;   // il fuit déjà
+    if (state == BotState::Patrol || state == BotState::Suspicious || state == BotState::Explore) changeState(BotState::Search);
+}
+
+// On ne court pas après une position révélée si on est déjà en plein combat
+void Bot::hunt(const sf::Vector2f position, const Map& map) {
+    if (state == BotState::Chase || state == BotState::Shoot || state == BotState::Flee) return;
+    if (isWeak()) return;   // trop faible pour aller chercher la bagarre
+
+    path = findPath(map, body.getPosition(), position);
+    nextPoint = 0;
+    lastSeen = position;
+    changeState(path.empty() ? BotState::Search : BotState::Hunt);
+}
+
+void Bot::explore(const sf::Vector2f chest, const Map& map) {
+    path = findPath(map, body.getPosition(), chest);
+    nextPoint = 0;
+    if (path.empty()) exploreDelay = 5.f;   // caisse inaccessible : il se balade et réessaiera dans 5 s
+    else changeState(BotState::Explore);
+}
+
+// Seulement quand il se balade : en combat, il ne regarde pas les gardiens
+void Bot::avoid(const sf::Vector2f warden) {
+    if (state != BotState::Patrol && state != BotState::Explore) return;
+    danger = warden;
+    changeState(BotState::Avoid);
 }
 
 // ---------- Les états ----------
@@ -106,8 +152,13 @@ void Bot::chase(const bool sees, const float distance) {
 }
 
 void Bot::shoot(const float dt, const bool sees, const float distance) {
-    stop();
     lookAt(lastSeen);   // il te vise
+
+    // Il se décale sur le côté en tirant (et change de côté toutes les 1,5 s) :
+    // plus dur à toucher, et s'il y a un coin de mur devant son arme, il finit par en sortir
+    const bool left = static_cast<int>(timeInState / STRAFE_TIME) % 2 == 0;
+    const sf::Vector2f side(-facing.y, facing.x);
+    body.setDirection(side * (left ? STRAFE : -STRAFE));
 
     // Tu t'es caché ou éloigné : il te court après
     if (!sees || distance > shootRange() * 1.2f) { changeState(BotState::Chase); return; }
@@ -125,6 +176,31 @@ void Bot::search(const bool sees) {
     moveTowards(lastSeen, WALK);   // il va voir là où tu étais (il s'arrête tout seul en arrivant)
 
     if (timeInState > SEARCH_TIME) changeState(BotState::Patrol);
+}
+
+// Hunt et Explore : il suit le chemin point par point, en contournant les murs
+void Bot::followPath(const bool sees, const float speed) {
+    if (sees) { changeState(BotState::Suspicious); return; }   // un ennemi en chemin : il s'en occupe d'abord
+
+    const bool arrived = nextPoint >= path.size();
+    if (arrived || timeInState > HUNT_TIME) {
+        // Chasse : arrivé, il cherche autour. Exploration : arrivé (ou bloqué), il reprend sa balade.
+        changeState(state == BotState::Hunt ? BotState::Search : BotState::Patrol);
+        return;
+    }
+
+    moveTowards(path[nextPoint], speed);
+    if (length(path[nextPoint] - body.getPosition()) < 24.f) ++nextPoint;   // point atteint : le suivant
+}
+
+// Avoid et Flee : il court à l'opposé du danger pendant un moment, sans tirer
+void Bot::moveAway(const float speed, const BotState after, const float duration) {
+    const sf::Vector2f away = body.getPosition() - danger;
+    const float l = length(away);
+    const sf::Vector2f direction = l > 0.001f ? away / l : facing;
+
+    moveTowards(body.getPosition() + direction * 100.f, speed);
+    if (timeInState > duration) changeState(after);
 }
 
 // ---------- Les outils ----------
@@ -145,10 +221,21 @@ void Bot::stop() {
     body.setDirection({0.f, 0.f});
 }
 
-// Il s'arrête pour tirer un peu avant la portée de son arme, pour que ses balles arrivent jusqu'à toi
+// Trop faible pour se battre : peu de PV, ou pas d'arme
+bool Bot::isWeak() const {
+    return body.getHealth() < WEAK_HEALTH || body.getWeaponType() == nullptr;
+}
+
+// Distance (de centre à centre) à laquelle il commence à attaquer
 float Bot::shootRange() const {
     const Weapons::Weapon* weapon = body.getWeaponType();
-    return weapon != nullptr ? weapon->range * 0.9f : 0.f;
+    if (weapon == nullptr) return 0.f;
+
+    // Arme de mêlée : sa portée part du bord du corps, et les deux corps se touchent déjà à 2 rayons
+    if (weapon->kind == Weapons::WeaponKind::Melee) return weapon->range + 2.f * Prisoner::getRadius();
+
+    // Arme à distance : un peu avant la portée, pour que ses balles arrivent jusqu'à toi
+    return weapon->range * 0.9f;
 }
 
 bool Bot::sees(const Prisoner& target, const Map& map, const bool smoke) const {

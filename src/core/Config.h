@@ -11,4 +11,9 @@ constexpr float CAMERA_SMOOTHNESS = 8.f;       // Camera smoothness (higher = sm
 
 constexpr float PLAYER_DRAW_SIZE = 84.f;       // Px
 
+// Position reveal (game rules)
+constexpr float REVEAL_DURATION = 3.f;            // a revealed position stays visible to everyone for 3 s (s)
+constexpr float SPOT_COOLDOWN = 10.f;             // after being spotted by a warden, nobody can spot you again for 10 s (s)
+constexpr float PERIODIC_REVEAL_INTERVAL = 60.f;  // every minute, everybody's position is revealed (s)
+
 #endif // CONFIG_H

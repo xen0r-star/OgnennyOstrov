@@ -3,6 +3,7 @@
 
 #include <SFML/System/Vector2.hpp>
 #include <SFML/System/Time.hpp>
+#include "core/Config.h"
 #include "models/map/Tile.h"
 #include "models/weapons/Weapons.h"
 #include <vector>
@@ -57,6 +58,13 @@ public:
     [[nodiscard]] float getHealth() const { return health; }
     [[nodiscard]] bool isDead() const { return health <= 0.f; }
 
+    // Position reveal: a revealed prisoner is shown to everyone, even through walls
+    void reveal();                                   // shows his position for REVEAL_DURATION
+    void spot();                                     // a warden saw him: reveal + SPOT_COOLDOWN without being spotted
+    [[nodiscard]] bool isRevealed() const { return revealTime > 0.f; }
+    [[nodiscard]] bool justRevealed() const { return revealTime >= REVEAL_DURATION; }   // reveal() vient d'être appelé
+    [[nodiscard]] bool canBeSpotted() const { return spotCooldown <= 0.f; }
+
 private:
     static constexpr float HITBOX_RADIUS = 30.f; // 60 px
     static constexpr float WALL_PROBE_SPREAD = 15.f; // px between the 3 wall rays
@@ -86,6 +94,8 @@ private:
     int shotCount = 0;
     float aimDistance = 0.f;
     float health = MAX_HEALTH;
+    float revealTime = 0.f;     // time left during which his position is shown (s)
+    float spotCooldown = 0.f;   // time left before a warden can spot him again (s)
 };
 
 #endif // OGNENNYOSTROV_PRISONER_H

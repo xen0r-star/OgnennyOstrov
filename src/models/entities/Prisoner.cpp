@@ -107,7 +107,19 @@ void Prisoner::updateWeapon(const float seconds) {
     }
 }
 
+void Prisoner::reveal() {
+    revealTime = REVEAL_DURATION;
+}
+
+void Prisoner::spot() {
+    reveal();
+    spotCooldown = SPOT_COOLDOWN;
+}
+
 void Prisoner::update(const sf::Time dt, const Map& map) {
+    revealTime = std::max(0.f, revealTime - dt.asSeconds());
+    spotCooldown = std::max(0.f, spotCooldown - dt.asSeconds());
+
     const sf::Vector2f move = direction * speed * dt.asSeconds();
 
     // X-axis first
