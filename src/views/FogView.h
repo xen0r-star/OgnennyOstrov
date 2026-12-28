@@ -3,12 +3,18 @@
 
 #include <SFML/Graphics.hpp>
 
+/** Dark fog that leaves a clear circle around the player */
+
 class FogView {
 public:
+    // Part of the window height
     static constexpr float CLEAR_RADIUS = 0.30f;
     static constexpr float FOG_RADIUS = 0.85f;
+
     static constexpr int MAX_ALPHA = 225;
-    static constexpr int FOG_RED = 8, FOG_GREEN = 10, FOG_BLUE = 18; // #080A12
+    static constexpr int FOG_RED = 8;
+    static constexpr int FOG_GREEN = 10;
+    static constexpr int FOG_BLUE = 18;
 
     void draw(sf::RenderWindow& window, const sf::Vector2f& worldFocus);
 
@@ -21,6 +27,7 @@ private:
     static sf::Color color(int alpha);
 
     sf::VertexArray vertices;
+    // The fog is only built again when the window size changes
     float builtForWidth = 0.f;
     float builtForHeight = 0.f;
 };

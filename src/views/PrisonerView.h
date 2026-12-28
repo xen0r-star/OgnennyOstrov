@@ -2,28 +2,33 @@
 #define OGNENNYOSTROV_PRISONERVIEW_H
 
 #include "models/entities/Character.h"
-#include "SFML/Graphics/RenderWindow.hpp"
-#include "SFML/Graphics/Texture.hpp"
+#include "models/weapons/WeaponAtlas.h"
+#include <SFML/Graphics/RenderWindow.hpp>
+#include <SFML/Graphics/Texture.hpp>
 #include <string>
 
-namespace WeaponAtlas { struct Sprite; }
+/** Draws a character with his hands and his weapon, and animates him */
 
 class PrisonerView {
 public:
+    static constexpr int SKIN_COUNT = 4;
+
     explicit PrisonerView(const std::string& texturePath = "assets/textures/player.png");
 
     void reset(sf::Vector2f position);
     void update(sf::Time dt, const Character& prisoner, bool hidden);
-    void draw(sf::RenderWindow& window, const Character& prisoner, int character) const;
+    void draw(sf::RenderWindow& window, const Character& prisoner, int skin) const;
 
     [[nodiscard]] const sf::Texture& getWeaponTexture() const { return weaponTexture; }
     [[nodiscard]] float getWeaponTexelScale() const { return weaponTexelScale; }
 
 private:
-    sf::Texture texture; // assets/textures/player.png
-    sf::Texture weaponTexture; // assets/textures/weapons.png
-    float weaponTexelScale = 0.f; // pixels of weapons.png per atlas unit
+    sf::Texture texture;
+    sf::Texture weaponTexture;
+    float weaponTexelScale = 0.f;   // pixels of weapons.png per atlas unit
 
+    static void drawMuzzleFlash(sf::RenderWindow& window, const Weapons::Weapon& weapon, const Character& prisoner,
+                                sf::Vector2f muzzle);
     void drawWeapon(sf::RenderWindow& window, const WeaponAtlas::Sprite& weapon, sf::Vector2f position,
                     float rotation, float lengthScale, sf::Color tint) const;
 
@@ -32,8 +37,7 @@ private:
     float walkPhase = 0.f;
     float idleTime = 0.f;
     float hideAmount = 0.f;
-    float raiseAmount = 0.f;   // 0 = weapon held out, 1 = raised against the body
+    float raiseAmount = 0.f;   // 0 when the weapon is held out, 1 when it is against the body
 };
 
-
-#endif //OGNENNYOSTROV_PRISONERVIEW_H
+#endif

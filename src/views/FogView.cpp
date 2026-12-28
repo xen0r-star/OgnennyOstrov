@@ -1,5 +1,6 @@
-#include "FogView.h"
+#include "views/FogView.h"
 
+#include "utils/Geometry.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -26,24 +27,28 @@ void FogView::build(const sf::Vector2f size) {
 
     std::vector<float> radius;
     std::vector<int> alpha;
-    radius.push_back(0.f);                   alpha.push_back(0);
-    radius.push_back(CLEAR_RADIUS * size.y); alpha.push_back(0);
+    const auto addRing = [&](const float ringRadius, const int ringAlpha) {
+        radius.push_back(ringRadius);
+        alpha.push_back(ringAlpha);
+    };
+
+    addRing(0.f, 0);
+    addRing(CLEAR_RADIUS * size.y, 0);
 
     for (int i = 1; i <= FADE_STEPS; ++i) {
         const float t = static_cast<float>(i) / FADE_STEPS;
         const float smooth = t * t * (3.f - 2.f * t);
-        radius.push_back((CLEAR_RADIUS + (FOG_RADIUS - CLEAR_RADIUS) * t) * size.y);
-        alpha.push_back(static_cast<int>(MAX_ALPHA * smooth));
+        addRing((CLEAR_RADIUS + (FOG_RADIUS - CLEAR_RADIUS) * t) * size.y, static_cast<int>(MAX_ALPHA * smooth));
     }
-    radius.push_back((size.x + size.y) * 2.f); alpha.push_back(MAX_ALPHA);
+
+    // Far enough to always cover the whole window
+    addRing((size.x + size.y) * 2.f, MAX_ALPHA);
 
     vertices.setPrimitiveType(sf::Triangles);
     vertices.clear();
 
     for (std::size_t r = 0; r + 1 < radius.size(); ++r) {
         for (int s = 0; s < SEGMENTS; ++s) {
-            constexpr float PI = 3.14159265f;
-
             const float a0 = PI * 2 * static_cast<float>(s) / SEGMENTS;
             const float a1 = PI * 2 * static_cast<float>(s + 1) / SEGMENTS;
 
@@ -52,8 +57,7 @@ void FogView::build(const sf::Vector2f size) {
             const sf::Vertex v10(point(radius[r + 1], a0), color(alpha[r + 1]));
             const sf::Vertex v11(point(radius[r + 1], a1), color(alpha[r + 1]));
 
-            vertices.append(v00); vertices.append(v10); vertices.append(v11);
-            vertices.append(v00); vertices.append(v11); vertices.append(v01);
+            for (const sf::Vertex& vertex : {v00, v10, v11, v00, v11, v01}) vertices.append(vertex);
         }
     }
 }

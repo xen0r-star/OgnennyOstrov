@@ -1,26 +1,29 @@
 #include "models/map/MapGenerator.h"
+
 #include "models/map/Tiles.h"
 #include <algorithm>
-#include <random>
-#include <vector>
 #include <functional>
 #include <queue>
+#include <random>
 #include <utility>
+#include <vector>
+
+/** Builds one closed loop of paths for the guardians, then repairs it around the houses */
 
 namespace {
-    // addGuardPaths()
-    constexpr int WIDTH_MIN = 6;   // Min distance between two parallel paths
-    constexpr int WIDTH_MAX = 12;  // Max distance between two parallel paths
-    constexpr int MARGIN    = 2;   // Margin between the map border
+    // Distances between two parallel paths
+    constexpr int WIDTH_MIN = 6;
+    constexpr int WIDTH_MAX = 12;
+    constexpr int MARGIN    = 2;
 
-    // correctionsGuardPaths()
-    constexpr int EDGE_MARGIN     = 1;   // Margin between the map border
-    constexpr int FREE_COST       = 3;   // Cost of an empty square
-    constexpr int TURN_COST       = 2;   // Surcharge per turn
-    constexpr int NEAR_HOUSE_COST = 1;   // Surcharge for travelling along a building
-    constexpr int NEAR_PATH_COST  = 6;   // Surcharge for travelling along another path
-    constexpr int STONE_ZONE_COST = 3;   // Surcharge for crossing a field
-    constexpr int RAIL_COST       = 12;  // Surcharge for crossing a railway track (last resort)
+    // Costs used to find the detours
+    constexpr int EDGE_MARGIN     = 1;
+    constexpr int FREE_COST       = 3;
+    constexpr int TURN_COST       = 2;
+    constexpr int NEAR_HOUSE_COST = 1;
+    constexpr int NEAR_PATH_COST  = 6;
+    constexpr int STONE_ZONE_COST = 3;
+    constexpr int RAIL_COST       = 12;
 }
 
 void MapGenerator::addGuardPaths(Map& map, std::mt19937& rng, const Rect& playZone) {
@@ -33,14 +36,11 @@ void MapGenerator::addGuardPaths(Map& map, std::mt19937& rng, const Rect& playZo
 
     std::uniform_int_distribution widthDist(WIDTH_MIN, WIDTH_MAX);
 
-    // ---------- 1. Grid Line Positions ----------
-    // pos[0] = x positions, pos[1] = y positions
-    // Each column and row is assigned a random variable width.
+    // Random widths until the zone is full, pos 0 is for x and pos 1 for y
     std::vector<int> pos[2];
     int size[2] = { playZone.w - 1 - 2 * MARGIN, playZone.h - 1 - 2 * MARGIN };
 
     for (int axis = 0; axis < 2; ++axis) {
-        // a) Randomly generate widths until the play zone is filled
         std::vector<int> widths;
         int total = 0;
         while (true) {
@@ -50,20 +50,19 @@ void MapGenerator::addGuardPaths(Map& map, std::mt19937& rng, const Rect& playZo
             widths.push_back(width);
         }
 
-        // b) Ensure an odd number of segments (Node - Link - Node - ... - Node pattern)
+        // An odd count is needed, links and nodes come one after the other
         if (widths.size() % 2 == 0 && !widths.empty()) {
             total -= widths.back();
             widths.pop_back();
         }
-        if (widths.size() < 3) return; // Zone is too small to build grid
+        if (widths.size() < 3) return;
 
-        // c) Evenly distribute remaining leftover space across all segments (1 tile at a time)
+        // The space left is shared between the widths
         int leftover = size[axis] - total;
         for (int i = 0; i < leftover; ++i) {
             widths[i % widths.size()] += 1;
         }
 
-        // d) Convert segment widths into absolute positions
         int sum = 0;
         pos[axis].push_back(0);
         for (int width : widths) {
@@ -72,16 +71,15 @@ void MapGenerator::addGuardPaths(Map& map, std::mt19937& rng, const Rect& playZo
         }
     }
 
-    int gw = static_cast<int>(pos[0].size()) - 1; // Number of grid columns
-    int gh = static_cast<int>(pos[1].size()) - 1; // Number of grid rows
-    int nw = (gw + 1) / 2;                        // Number of horizontal node points
-    int nh = (gh + 1) / 2;                        // Number of vertical node points
+    int gw = static_cast<int>(pos[0].size()) - 1;
+    int gh = static_cast<int>(pos[1].size()) - 1;
+    int nw = (gw + 1) / 2;
+    int nh = (gh + 1) / 2;
 
     int ox = playZone.x + MARGIN;
     int oy = playZone.y + MARGIN;
 
-
-    // ---------- 2. Random Spanning Tree (Depth-First Search / Maze Generation Algorithm) ----------
+    // Random tree built with a depth first search, like a maze
     int pw = gw + 2;
     std::vector<int> solid(pw * (gh + 2), 0);
     std::vector<int> visited(nw * nh, 0);
@@ -92,7 +90,6 @@ void MapGenerator::addGuardPaths(Map& map, std::mt19937& rng, const Rect& playZo
     stackI.push_back(0);
     stackJ.push_back(0);
 
-    // Iterative randomized Depth-First Search (DFS) algorithm
     while (!stackI.empty()) {
         int i = stackI.back();
         int j = stackJ.back();
@@ -100,10 +97,10 @@ void MapGenerator::addGuardPaths(Map& map, std::mt19937& rng, const Rect& playZo
         int candI[4], candJ[4];
         int count = 0;
         for (int k = 0; k < 4; ++k) {
-            constexpr int dj[4] = {0, 0, 1, -1};
-            constexpr int di[4] = {1, -1, 0, 0};
-            int ni = i + di[k];
-            int nj = j + dj[k];
+            constexpr int DJ[4] = {0, 0, 1, -1};
+            constexpr int DI[4] = {1, -1, 0, 0};
+            int ni = i + DI[k];
+            int nj = j + DJ[k];
 
             if (ni >= 0 && nj >= 0 && ni < nw && nj < nh && visited[nj * nw + ni] == 0) {
                 candI[count] = ni;
@@ -130,12 +127,10 @@ void MapGenerator::addGuardPaths(Map& map, std::mt19937& rng, const Rect& playZo
         stackJ.push_back(nj);
     }
 
-
-    // ---------- 3. Spanning Tree Boundary Loop Construction (Wall Follower Algorithm) ----------
+    // Walks around the tree, each corner points to the next one
     int vw = gw + 1;
     std::vector<int> nextCorner(vw * (gh + 1), -1);
 
-    // Trace around solid nodes to construct a continuous boundary loop
     for (int cy = 0; cy < gh; ++cy) {
         for (int cx = 0; cx < gw; ++cx) {
             if (solid[(cy + 1) * pw + (cx + 1)] == 0) continue;
@@ -154,27 +149,27 @@ void MapGenerator::addGuardPaths(Map& map, std::mt19937& rng, const Rect& playZo
 
     int start = -1;
     for (int v = 0; v < static_cast<int>(nextCorner.size()); ++v) {
-        if (nextCorner[v] >= 0) { start = v; break; }
+        if (nextCorner[v] >= 0) {
+            start = v;
+            break;
+        }
     }
     if (start < 0) return;
 
-
-    // ---------- 4. Ordered Boundary Loop Tile Traversal ----------
+    // Tiles of the loop in order
     std::vector<int> cellsX, cellsY;
     int v = start;
     do {
         int nv = nextCorner[v];
 
-        // Retrieve tile-space start and end corner coordinates
         int sx = ox + pos[0][v % vw];
         int sy = oy + pos[1][v / vw];
         int ex = ox + pos[0][nv % vw];
         int ey = oy + pos[1][nv / vw];
 
-        int dx = (ex > sx) - (ex < sx); // Direction steps: -1, 0, or 1
+        int dx = (ex > sx) - (ex < sx);
         int dy = (ey > sy) - (ey < sy);
 
-        // Step along segment toward next corner (endpoint is appended by subsequent segment)
         while (sx != ex || sy != ey) {
             cellsX.push_back(sx);
             cellsY.push_back(sy);
@@ -184,8 +179,7 @@ void MapGenerator::addGuardPaths(Map& map, std::mt19937& rng, const Rect& playZo
         v = nv;
     } while (v != start);
 
-
-    // ---------- 5. Tile Placement & Bitmask Rotation Calculation ----------
+    // The two neighbors give the shape and the rotation of each tile
     int n = static_cast<int>(cellsX.size());
     for (int i = 0; i < n; ++i) {
         int cx = cellsX[i];
@@ -212,11 +206,11 @@ void MapGenerator::addGuardPaths(Map& map, std::mt19937& rng, const Rect& playZo
             case RIGHT | UP:   tile = Tiles::PATH_CURVE_2;    tile.modifier.rotation = 270; break;
             default: continue;
         }
-        addTile(map, cx, cy, tile, GameMap::ZIndex::Layer1);
+        addTile(map, cx, cy, tile, GameMap::ZIndex::LAYER_1);
     }
 }
 
-void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect& playZone) {
+void MapGenerator::repairGuardPaths(Map& map, std::mt19937& rng, const Rect& playZone) {
     (void)rng;
 
     enum Direction {
@@ -229,7 +223,6 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
     constexpr int DY[4] = { -1, 0, 1, 0 };
     constexpr int INF = 1 << 29;
 
-    // ---------- 1. Helper Lambdas & Index Mapping ----------
     const int W = playZone.w;
     const int H = playZone.h;
     const int N = W * H;
@@ -241,17 +234,14 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
         return x >= playZone.x + EDGE_MARGIN && x < playZone.x + W - EDGE_MARGIN &&
                y >= playZone.y + EDGE_MARGIN && y < playZone.y + H - EDGE_MARGIN;
     };
-    auto sameTex = [](const GameMap::Texture& a, const GameMap::Texture& b) {
-        return a.col == b.col && a.row == b.row;
-    };
 
-    // Calculate open connectivity direction mask for path tiles
+    // Directions where the path of this tile continues
     auto guardMask = [&](const GameMap::Tile& t) -> int {
         const int rot = ((t.modifier.rotation % 360) + 360) % 360;
-        if (sameTex(t.texture, Tiles::PATH_STRAIGHT_2.texture)) {
+        if (sameTexture(t.texture, Tiles::PATH_STRAIGHT_2.texture)) {
             return (rot % 180 == 0) ? (UP | DOWN) : (LEFT | RIGHT);
         }
-        if (sameTex(t.texture, Tiles::PATH_CURVE_2.texture)) {
+        if (sameTexture(t.texture, Tiles::PATH_CURVE_2.texture)) {
             switch (rot) {
                 case 0:   return RIGHT | DOWN;
                 case 90:  return LEFT | DOWN;
@@ -262,29 +252,27 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
         return 0;
     };
 
-    // ---------- 2. Read and Classify Map Layers ----------
-    std::vector<int>  cur(N, 0);        // Open direction mask per path tile
-    std::vector<char> pathCell(N, 0);   // Flag indicating cell belongs to guard path
-    std::vector<char> blocked(N, 0);    // Impassable obstacles (e.g. house floors)
-    std::vector<char> railCell(N, 0);   // Railway track tiles (crossable only as a last resort)
-    std::vector<char> stoneZone(N, 0);  // Stone field tiles
-    std::vector<char> changed(N, 0);    // Mark tiles flagged for re-rendering
+    std::vector<int>  cur(N, 0);   // open directions of each path tile
+    std::vector<char> pathCell(N, 0);
+    std::vector<char> blocked(N, 0);   // houses
+    std::vector<char> railCell(N, 0);   // can only be crossed as a last resort
+    std::vector<char> stoneZone(N, 0);
+    std::vector<char> changed(N, 0);   // tiles to draw again
 
     for (int y = playZone.y; y < playZone.y + H; ++y) {
         for (int x = playZone.x; x < playZone.x + W; ++x) {
             const int i = idx(x, y);
             for (const GameMap::Tile& t : map.cells[y][x].layers) {
-                if (t.zIndex == GameMap::ZIndex::Layer1) cur[i] |= guardMask(t);
-                if (t.zIndex == GameMap::ZIndex::Layer0 && sameTex(t.texture, Tiles::FLOOR_STONE_PLAIN.texture)) stoneZone[i] = 1;
+                if (t.zIndex == GameMap::ZIndex::LAYER_1) cur[i] |= guardMask(t);
+                if (t.zIndex == GameMap::ZIndex::LAYER_0 && sameTexture(t.texture, Tiles::FLOOR_STONE_PLAIN.texture)) stoneZone[i] = 1;
             }
             if (cur[i] != 0) pathCell[i] = 1;
-            else if (!isTileEmpty(map, x, y, GameMap::ZIndex::Layer1)) blocked[i] = 1;
-            if (!isTileEmpty(map, x, y, GameMap::ZIndex::Layer3)) blocked[i] = 1;
-            if (!isTileEmpty(map, x, y, GameMap::ZIndex::Layer2)) railCell[i] = 1;
+            else if (!isTileEmpty(map, x, y, GameMap::ZIndex::LAYER_1)) blocked[i] = 1;
+            if (!isTileEmpty(map, x, y, GameMap::ZIndex::LAYER_3)) blocked[i] = 1;
+            if (!isTileEmpty(map, x, y, GameMap::ZIndex::LAYER_2)) railCell[i] = 1;
         }
     }
 
-    // Identify tiles adjacent to obstacles (8-neighbor proximity mask)
     std::vector<char> nearHouse(N, 0);
     for (int y = playZone.y; y < playZone.y + H; ++y) {
         for (int x = playZone.x; x < playZone.x + W; ++x) {
@@ -297,12 +285,12 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
         }
     }
 
-    // ---------- 3. Connected Components Identification (Disjoint-Set / Union-Find Algorithm) ----------
+    // Union find, two tiles have the same root when they are linked
     std::vector<int> parent(N);
     for (int i = 0; i < N; ++i) parent[i] = i;
     auto find = [&](int a) {
         while (parent[a] != a) {
-            parent[a] = parent[parent[a]]; // Path compression optimization
+            parent[a] = parent[parent[a]];
             a = parent[a];
         }
         return a;
@@ -313,7 +301,7 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
         for (int x = playZone.x; x < playZone.x + W; ++x) {
             const int i = idx(x, y);
             if (!pathCell[i]) continue;
-            for (int d = 1; d <= 2; ++d) { // RIGHT and DOWN checks suffice
+            for (int d = 1; d <= 2; ++d) {   // right and down are enough
                 if (!(cur[i] & (1 << d))) continue;
                 const int nx = x + DX[d];
                 const int ny = y + DY[d];
@@ -324,9 +312,7 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
         }
     }
 
-    // ---------- 4. Dead-End & Broken Path Segment Detection ----------
-    // An open connection direction whose target neighbor does not respond indicates a cut path (e.g. building placed over it).
-    // Disconnected direction flags are removed, incrementing `need` to track missing connections.
+    // A direction without an answer from its neighbor means that a house cut the path there
     std::vector<int> stubMask(N, 0);
     std::vector<int> need(N, 0);
     std::vector<int> needCells;
@@ -349,13 +335,13 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
             if (need[i] > 0) needCells.push_back(i);
         }
     }
-    if (needCells.empty()) return; // Path loop is complete and undamaged
+    if (needCells.empty()) return;
     for (const int c : needCells) {
         cur[c] &= ~stubMask[c];
         changed[c] = 1;
     }
 
-    // Validate perpendicular rail crossing (ensure adjacent track alignment is clear)
+    // A rail can only be crossed straight, never followed
     auto canCrossRail = [&](const int x, const int y, const int d) {
         const bool horizontal = (d % 2 == 1);
         const int ax = horizontal ? 1 : 0;
@@ -368,11 +354,11 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
         return true;
     };
 
-    // ---------- 5. Path Repair & Detour Routing (Weighted Dijkstra's Algorithm) ----------
+    // Links each cut end to another one with Dijkstra, the cheapest detour wins
     std::vector<int> dist(N * 4);
     std::vector<int> prev(N * 4);
 
-    // Would this tile complete a 2x2 block of path? (s = current state, its last tiles count too)
+    // Avoids 2x2 blocks of path, s is the current state and its last tiles count too
     auto makesBlock = [&](const int nx, const int ny, const int s) {
         int chain[3] = { -1, -1, -1 };
         int t = s;
@@ -385,7 +371,6 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
             const int i = idx(x, y);
             return pathCell[i] || chain[0] == i || chain[1] == i || chain[2] == i;
         };
-        // The 4 possible 2x2 squares containing the tile
         for (int ox = -1; ox <= 0; ++ox) {
             for (int oy = -1; oy <= 0; ++oy) {
                 bool full = true;
@@ -394,7 +379,10 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
                         const int x = nx + ox + i;
                         const int y = ny + oy + j;
                         if (x == nx && y == ny) continue;
-                        if (!occupied(x, y)) { full = false; break; }
+                        if (!occupied(x, y)) {
+                            full = false;
+                            break;
+                        }
                     }
                 }
                 if (full) return true;
@@ -405,15 +393,17 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
 
     for (const int startCell : needCells) {
         while (need[startCell] > 0) {
-            // Attempt connection to distinct unconnected path components first, otherwise close loop locally
+            // Other pieces of path first, this way everything ends up connected
             bool otherChain = false;
             for (const int c : needCells) {
-                if (need[c] > 0 && find(c) != find(startCell)) { otherChain = true; break; }
+                if (need[c] > 0 && find(c) != find(startCell)) {
+                    otherChain = true;
+                    break;
+                }
             }
             auto isGoal = [&](const int c) {
                 return c != startCell && need[c] > 0 && (!otherChain || find(c) != find(startCell));
             };
-            // Check if cell (x, y) is adjacent to an established path cell
             auto touchesPath = [&](const int x, const int y) {
                 for (int d = 0; d < 4; ++d) {
                     const int nx = x + DX[d];
@@ -426,14 +416,14 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
             };
 
             int goal = -1;
-            // Attempt 1: Route without crossing tracks. Attempt 2: Allow perpendicular track crossing.
+            // The second try is allowed to cross the rails
             for (int attempt = 0; attempt < 2 && goal < 0; ++attempt) {
                 const bool allowRail = (attempt == 1);
 
                 std::fill(dist.begin(), dist.end(), INF);
                 std::fill(prev.begin(), prev.end(), -1);
 
-                using Entry = std::pair<int, int>; // Priority tuple: (cost, state); state = cell_index * 4 + direction
+                using Entry = std::pair<int, int>;   // cost and state, a state is a cell times 4 plus a direction
                 std::priority_queue<Entry, std::vector<Entry>, std::greater<>> queue;
                 for (int d = 0; d < 4; ++d) {
                     const int s = startCell * 4 + d;
@@ -441,7 +431,6 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
                     queue.emplace(0, s);
                 }
 
-                // Weighted Shortest Path Traversal via Dijkstra's Algorithm
                 while (!queue.empty()) {
                     const auto [cost, s] = queue.top();
                     queue.pop();
@@ -449,7 +438,10 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
 
                     const int cell = s >> 2;
                     const int d    = s & 3;
-                    if (cell != startCell && isGoal(cell)) { goal = s; break; }
+                    if (cell != startCell && isGoal(cell)) {
+                        goal = s;
+                        break;
+                    }
 
                     const int cx = playZone.x + cell % W;
                     const int cy = playZone.y + cell / W;
@@ -457,7 +449,7 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
 
                     for (int turn = 0; turn < 3; ++turn) {
                         const int nd = (turn == 0) ? d : (turn == 1 ? (d + 1) & 3 : (d + 3) & 3);
-                        if (onRail && nd != d) continue; // Track traversal must maintain linear direction
+                        if (onRail && nd != d) continue;   // no turn on a rail
 
                         const int nx = cx + DX[nd];
                         const int ny = cy + DY[nd];
@@ -469,15 +461,15 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
 
                         int step = FREE_COST;
                         if (pathCell[ni]) {
-                            if (!isGoal(ni)) continue; // Avoid overlapping existing completed path cells
+                            if (!isGoal(ni)) continue;
                         } else {
                             if (railCell[ni]) {
                                 if (!allowRail || onRail || !canCrossRail(nx, ny, nd)) continue;
                                 step += RAIL_COST;
                             }
-                            if (stoneZone[ni])               step += STONE_ZONE_COST;
-                            if (nearHouse[ni])          step += NEAR_HOUSE_COST;
-                            if (touchesPath(nx, ny))    step += NEAR_PATH_COST;
+                            if (stoneZone[ni])       step += STONE_ZONE_COST;
+                            if (nearHouse[ni])       step += NEAR_HOUSE_COST;
+                            if (touchesPath(nx, ny)) step += NEAR_PATH_COST;
                         }
                         if (nd != d) step += TURN_COST;
 
@@ -492,9 +484,9 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
                 }
             }
 
-            if (goal < 0) break; // No viable detour path found; retain original tile state
+            if (goal < 0) break;   // no detour found, the path stays cut
 
-            // Backtrack path trajectory and apply open directions to visited cells
+            // Goes back from the goal to the start and opens the directions
             std::vector<int> states;
             for (int s = goal; s != -1; s = prev[s]) states.push_back(s);
             std::reverse(states.begin(), states.end());
@@ -502,7 +494,7 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
             for (size_t i = 0; i + 1 < states.size(); ++i) {
                 const int ca = states[i] >> 2;
                 const int cb = states[i + 1] >> 2;
-                const int d  = states[i + 1] & 3; // Direction vector step: a -> b
+                const int d  = states[i + 1] & 3;
                 cur[ca] |= 1 << d;
                 cur[cb] |= 1 << ((d + 2) & 3);
                 changed[ca] = changed[cb] = 1;
@@ -516,11 +508,10 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
         }
     }
 
-    // ---------- 6. Tile Re-rendering & Finalization ----------
     for (int y = playZone.y; y < playZone.y + H; ++y) {
         for (int x = playZone.x; x < playZone.x + W; ++x) {
             const int i = idx(x, y);
-            if (!changed[i] || need[i] != 0) continue; // Leave unchanged or unresolved tiles intact
+            if (!changed[i] || need[i] != 0) continue;
 
             GameMap::Tile tile;
             switch (cur[i]) {
@@ -532,7 +523,7 @@ void MapGenerator::correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect
                 case RIGHT | UP:   tile = Tiles::PATH_CURVE_2;    tile.modifier.rotation = 270; break;
                 default: continue;
             }
-            addTile(map, x, y, tile, GameMap::ZIndex::Layer1);
+            addTile(map, x, y, tile, GameMap::ZIndex::LAYER_1);
         }
     }
 }

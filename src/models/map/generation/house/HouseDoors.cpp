@@ -1,23 +1,26 @@
 #include "models/map/MapGenerator.h"
+
 #include "models/map/Tiles.h"
 #include <random>
 #include <vector>
 
+/** Puts a door where a path arrives, or a random one if no path touches the house */
+
 namespace {
-    // Rotations for doors
     constexpr int ROT_TOP    = 0;
     constexpr int ROT_RIGHT  = 90;
     constexpr int ROT_BOTTOM = 180;
     constexpr int ROT_LEFT   = 270;
 
-    // Types of door and their pull weight (as a percentage), in the same order
+    // Percent chance of each door, in the same order
     constexpr GameMap::Tile DOOR_TILES[] = {
         Tiles::WALL_DOORWAY_OPEN,
         Tiles::WALL_DOOR_FRAME,
         Tiles::WALL_DOORWAY_CLOSE,
         Tiles::WALL_BROKEN_DOOR,
     };
-    std::discrete_distribution DOOR_PICK({ 10.0, 0.0, 80.0, 10.0 });
+
+    std::discrete_distribution doorPick({ 10.0, 0.0, 80.0, 10.0 });
 }
 
 void MapGenerator::addHouseDoors(Map& map, std::mt19937& rng, const Rect& playZone) {
@@ -28,7 +31,6 @@ void MapGenerator::addHouseDoors(Map& map, std::mt19937& rng, const Rect& playZo
         LEFT = 8
     };
 
-    // ---------- 1. Reading the map ----------
     const int W = playZone.w;
     const int H = playZone.h;
     auto idx = [&](const int x, const int y) { return (y - playZone.y) * W + (x - playZone.x); };
@@ -36,9 +38,8 @@ void MapGenerator::addHouseDoors(Map& map, std::mt19937& rng, const Rect& playZo
         return x >= playZone.x && y >= playZone.y && x < playZone.x + W && y < playZone.y + H;
     };
 
-    // Footprint mask of every building (from map.houses)
     std::vector<char> inHouse(W * H, 0);
-    for (const GameMap::HouseInfo & hs : map.houses) {
+    for (const GameMap::HouseInfo& hs : map.houses) {
         for (int yy = hs.y; yy < hs.y + hs.h; ++yy) {
             for (int xx = hs.x; xx < hs.x + hs.w; ++xx) {
                 if (inZone(xx, yy)) inHouse[idx(xx, yy)] = 1;
@@ -47,12 +48,10 @@ void MapGenerator::addHouseDoors(Map& map, std::mt19937& rng, const Rect& playZo
     }
     auto isHouse = [&](const int x, const int y) { return inZone(x, y) && inHouse[idx(x, y)]; };
 
-    // Calculate open connectivity direction mask for path tiles (matching addHousePaths conventions)
+    // Directions where the path of this tile continues
     auto connections = [&](const GameMap::Tile& t) -> int {
         const int rot = ((t.modifier.rotation % 360) + 360) % 360;
-        auto is = [&](const GameMap::Tile& ref) {
-            return t.texture.col == ref.texture.col && t.texture.row == ref.texture.row;
-        };
+        auto is = [&](const GameMap::Tile& other) { return sameTexture(t.texture, other.texture); };
 
         if (is(Tiles::PATH_STRAIGHT_1) || is(Tiles::PATH_STRAIGHT_2) || is(Tiles::PATH_STRAIGHT_1_TO_2)) {
             return (rot % 180 == 0) ? (UP | DOWN) : (LEFT | RIGHT);
@@ -72,7 +71,9 @@ void MapGenerator::addHouseDoors(Map& map, std::mt19937& rng, const Rect& playZo
             else if (rot == 180) missing = UP;
             return (UP | RIGHT | DOWN | LEFT) & ~missing;
         }
+
         if (is(Tiles::PATH_CROSSROADS)) return UP | RIGHT | DOWN | LEFT;
+
         if (is(Tiles::PATH_END)) {
             switch (rot) {
                 case 0:   return UP;
@@ -84,32 +85,27 @@ void MapGenerator::addHouseDoors(Map& map, std::mt19937& rng, const Rect& playZo
         return 0;
     };
 
-    // Retrieve open direction mask for cell (x, y) based on Layer1 path tiles
     auto pathOpenings = [&](const int x, const int y) {
         if (!inZone(x, y)) return 0;
         int mask = 0;
         for (const GameMap::Tile& t : map.cells[y][x].layers) {
-            if (t.zIndex == GameMap::ZIndex::Layer1) mask |= connections(t);
+            if (t.zIndex == GameMap::ZIndex::LAYER_1) mask |= connections(t);
         }
         return mask;
     };
 
-    // ---------- 2. Doors, building by building ----------
     struct Candidate { int wx, wy, rotation; bool connected; bool outsideFree; };
 
-    for (const GameMap::HouseInfo & house : map.houses) {
+    for (const GameMap::HouseInfo& house : map.houses) {
         const int x = house.x;
         const int y = house.y;
         const int w = house.w;
         const int h = house.h;
         if (w < 3 || h < 3) continue;
 
-        // ---------- 3. Generate Candidate Straight Wall Tiles ----------
         std::vector<Candidate> candidates;
 
-        // (wx, wy): wall tile position;
-        // (ox, oy): outer tile in front;
-        // toward: direction from (ox, oy) to the wall
+        // wx and wy are on the wall, ox and oy just outside, toward goes from outside to the wall
         auto addCandidate = [&](const int wx, const int wy, const int ox, const int oy,
                                 const int toward, const int rotation) {
             const bool connected   = (pathOpenings(ox, oy) & toward) != 0;
@@ -126,11 +122,10 @@ void MapGenerator::addHouseDoors(Map& map, std::mt19937& rng, const Rect& playZo
             addCandidate(x + w - 1, y + j, x + w, y + j, LEFT,  ROT_RIGHT);
         }
 
-        // ---------- 4. Door Placement ----------
         auto placeDoor = [&](const Candidate& c) {
-            GameMap::Tile tile = DOOR_TILES[DOOR_PICK(rng)];
+            GameMap::Tile tile = DOOR_TILES[doorPick(rng)];
             tile.modifier.rotation = c.rotation;
-            addTile(map, c.wx, c.wy, tile, GameMap::ZIndex::Layer2);
+            addTile(map, c.wx, c.wy, tile, GameMap::ZIndex::LAYER_2);
         };
 
         int placed = 0;
@@ -140,7 +135,6 @@ void MapGenerator::addHouseDoors(Map& map, std::mt19937& rng, const Rect& playZo
             ++placed;
         }
 
-        // If no path connects directly, place a door randomly on any open, clear outer wall
         if (placed == 0) {
             std::vector<int> free;
             for (int k = 0; k < static_cast<int>(candidates.size()); ++k) {

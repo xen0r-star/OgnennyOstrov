@@ -1,6 +1,7 @@
 #include "views/CombatView.h"
 
-#include "views/Weapons.h"
+#include "models/weapons/WeaponAtlas.h"
+#include "utils/Geometry.h"
 #include <SFML/Graphics/Sprite.hpp>
 #include <SFML/Graphics/Vertex.hpp>
 #include <SFML/Graphics/VertexArray.hpp>
@@ -8,14 +9,13 @@
 #include <cmath>
 
 namespace {
-    constexpr float PI = 3.14159265f;
-    constexpr float RAD_TO_DEG = 180.f / PI;
-
     using Kind = Combat::EffectKind;
     using Style = Weapons::AttackStyle;
 }
 
-CombatView::CombatView() : circle(1.f, 28) {}
+CombatView::CombatView() {
+    circle.setPointCount(28);
+}
 
 void CombatView::update(const sf::Time dt) {
     time += dt.asSeconds();
@@ -50,17 +50,19 @@ void CombatView::drawAir(sf::RenderWindow& window, const Combat& combat, const s
         }
     }
 
-    // Smoke last: it hides what is inside, the player too
+    // Smoke comes last to hide what is inside
     for (const Combat::Effect& e : combat.effects()) {
         if (e.kind == Kind::Smoke) drawSmoke(window, e);
     }
 }
 
-// Same value for the same (seed, index): an effect keeps its look from one frame to the next
+// Always the same value for the same seed, so an effect keeps its look between two frames
 float CombatView::hash01(const unsigned seed, const unsigned index) {
     unsigned x = seed * 747796405u + index * 2891336453u + 12345u;
-    x ^= x >> 16; x *= 2246822519u;
-    x ^= x >> 13; x *= 3266489917u;
+    x ^= x >> 16;
+    x *= 2246822519u;
+    x ^= x >> 13;
+    x *= 3266489917u;
     x ^= x >> 16;
     return static_cast<float>(x & 0xFFFFFFu) / 16777216.f;
 }
@@ -111,9 +113,9 @@ void CombatView::rect(sf::RenderWindow& window, const sf::Vector2f center, const
 void CombatView::line(sf::RenderWindow& window, const sf::Vector2f from, const sf::Vector2f to, const float width,
                       const sf::Color color) const {
     const sf::Vector2f d = to - from;
-    const float length = std::sqrt(d.x * d.x + d.y * d.y);
-    if (length < 0.01f) return;
-    rect(window, (from + to) / 2.f, {length, width}, std::atan2(d.y, d.x) * RAD_TO_DEG, color);
+    const float distance = length(d);
+    if (distance < 0.01f) return;
+    rect(window, (from + to) / 2.f, {distance, width}, std::atan2(d.y, d.x) * RAD_TO_DEG, color);
 }
 
 void CombatView::drawWeaponSprite(sf::RenderWindow& window, const sf::Texture& texture, const float texelScale,
@@ -140,7 +142,7 @@ void CombatView::drawScorch(sf::RenderWindow& window, const Combat::Effect& e) c
 }
 
 void CombatView::drawFire(sf::RenderWindow& window, const Combat::Effect& e) const {
-    // Lights up quickly, burns out during the last second
+    // Lights up fast and burns out slowly
     const float fade = clamp01(e.age / 0.4f) * clamp01((e.duration - e.age) / 1.2f);
     disc(window, e.position, e.radius * 0.95f, rgba(35, 15, 5, 110.f * fade));
 
@@ -157,11 +159,11 @@ void CombatView::drawFire(sf::RenderWindow& window, const Combat::Effect& e) con
 }
 
 void CombatView::drawPlacedLight(sf::RenderWindow& window, const Combat::Placed& item) const {
-    bool on;
+    bool on = false;
     if (item.style == Style::C4) {
         on = std::fmod(item.age, 1.f) < 0.15f;
     } else {
-        on = item.age >= item.armTime && std::fmod(item.age, 0.5f) < 0.12f;   // armed: blinks faster
+        on = item.age >= item.armTime && std::fmod(item.age, 0.5f) < 0.12f;   // blinks faster once armed
     }
     disc(window, item.position, 3.f, on ? rgba(255, 50, 40, 255) : rgba(90, 20, 20, 200));
     if (on) disc(window, item.position, 8.f, rgba(255, 60, 40, 70));
@@ -169,12 +171,12 @@ void CombatView::drawPlacedLight(sf::RenderWindow& window, const Combat::Placed&
 
 void CombatView::drawProjectile(sf::RenderWindow& window, const Combat::Projectile& p, const sf::Texture& texture,
                                 const float texelScale) const {
-    const float speed = std::sqrt(p.velocity.x * p.velocity.x + p.velocity.y * p.velocity.y);
+    const float speed = length(p.velocity);
     const sf::Vector2f dir = speed > 0.001f ? p.velocity / speed : sf::Vector2f(1.f, 0.f);
     const float angle = std::atan2(dir.y, dir.x) * RAD_TO_DEG;
 
     switch (p.style) {
-        case Style::Bullet: {   // tracer, longer for the faster bullets
+        case Style::Bullet: {
             const float length = std::clamp(speed * 0.025f, 18.f, 80.f);
             const sf::Vector2f middle = p.position - dir * (length / 2.f);
             rect(window, middle, {length, 2.8f}, angle, rgba(255, 220, 120, 200));
@@ -184,7 +186,7 @@ void CombatView::drawProjectile(sf::RenderWindow& window, const Combat::Projecti
         case Style::Pellets:
             rect(window, p.position - dir * 5.f, {10.f, 2.2f}, angle, rgba(255, 205, 110, 230));
             break;
-        case Style::Flame: {   // grows and goes from yellow to dark red while it dies
+        case Style::Flame: {   // gets bigger and darker with time
             const float f = clamp01(p.age / p.life);
             const float radius = 5.f + 20.f * f;
             const float alpha = 230.f * std::pow(1.f - f, 0.8f);
@@ -198,7 +200,7 @@ void CombatView::drawProjectile(sf::RenderWindow& window, const Combat::Projecti
             disc(window, p.position - dir * 13.f, 2.8f * flicker, rgba(255, 240, 170, 255));
             rect(window, p.position - dir * 4.f, {17.f, 6.f}, angle, rgba(100, 106, 116, 255));
             rect(window, p.position - dir * 9.f, {5.f, 11.f}, angle, rgba(70, 75, 85, 255));   // fins
-            disc(window, p.position + dir * 5.f, 3.6f, rgba(205, 60, 45, 255));                 // warhead
+            disc(window, p.position + dir * 5.f, 3.6f, rgba(205, 60, 45, 255));   // warhead
             break;
         }
         case Style::Grenade:
@@ -211,7 +213,7 @@ void CombatView::drawProjectile(sf::RenderWindow& window, const Combat::Projecti
         case Style::Smoke: {
             drawWeaponSprite(window, texture, texelScale, p.weaponIndex, p.position, p.spin * RAD_TO_DEG, 0.8f);
 
-            if (p.style == Style::Dynamite) {   // lit fuse
+            if (p.style == Style::Dynamite) {
                 const WeaponAtlas::Sprite* weapon = WeaponAtlas::find(p.weaponIndex);
                 const float half = weapon != nullptr ? weapon->length * 0.5f * WeaponAtlas::UNIT * 0.8f : 16.f;
                 const sf::Vector2f top = p.position + sf::Vector2f(std::sin(p.spin), -std::cos(p.spin)) * half;
@@ -228,7 +230,7 @@ void CombatView::drawProjectile(sf::RenderWindow& window, const Combat::Projecti
 
 void CombatView::drawExplosion(sf::RenderWindow& window, const Combat::Effect& e) const {
     const float f = clamp01(e.age / e.duration);
-    const float grow = 1.f - std::pow(1.f - f, 3.f);   // fast at the start, then slows down
+    const float grow = 1.f - std::pow(1.f - f, 3.f);   // fast at the start then slower
     const float alpha = 255.f * std::pow(1.f - f, 1.2f);
 
     disc(window, e.position, e.radius * grow * 0.95f, rgba(255, 110, 20, alpha * 0.65f));
@@ -236,7 +238,7 @@ void CombatView::drawExplosion(sf::RenderWindow& window, const Combat::Effect& e
     disc(window, e.position, e.radius * 0.40f * (1.f - f), rgba(255, 250, 205, alpha));
     ring(window, e.position, e.radius * grow * 1.05f, 3.f, rgba(255, 255, 255, alpha * 0.55f));   // shockwave
 
-    for (unsigned i = 0; i < 10; ++i) {   // embers
+    for (unsigned i = 0; i < 10; ++i) {
         const float angle = hash01(e.seed, i) * 2.f * PI;
         const float distance = e.radius * grow * (0.7f + 0.6f * hash01(e.seed, i + 50));
         disc(window, e.position + sf::Vector2f(std::cos(angle), std::sin(angle)) * distance,
@@ -273,12 +275,12 @@ void CombatView::drawSpark(sf::RenderWindow& window, const Combat::Effect& e) co
     }
 }
 
-// Melee trail: an arc that follows the swing, or a glint for a thrust
+// An arc that follows the weapon, or a short line for a stab
 void CombatView::drawSlash(sf::RenderWindow& window, const Combat::Effect& e) const {
     const float f = clamp01(e.age / e.duration);
     const float fade = std::pow(1.f - f, 0.6f);
 
-    if (e.arc < 1.f) {   // thrust
+    if (e.arc < 1.f) {
         const float rad = e.angle / RAD_TO_DEG;
         const sf::Vector2f dir(std::cos(rad), std::sin(rad));
         const float tip = e.radius * (0.7f + 0.3f * std::sin(PI * clamp01(f * 1.5f)));
@@ -286,7 +288,7 @@ void CombatView::drawSlash(sf::RenderWindow& window, const Combat::Effect& e) co
         return;
     }
 
-    // Goes from the right (+arc/2) to the left (-arc/2) of the aim, like the weapon
+    // Goes from right to left like the weapon
     const float progress = clamp01(f / 0.75f);
     const float start = e.angle + e.arc * 0.5f;
     const float head = start - e.arc * progress;
@@ -294,7 +296,7 @@ void CombatView::drawSlash(sf::RenderWindow& window, const Combat::Effect& e) co
 
     sf::VertexArray strip(sf::TriangleStrip);
     for (int i = 0; i <= STEPS; ++i) {
-        const float t = static_cast<float>(i) / STEPS;   // 0 = tail, 1 = head
+        const float t = static_cast<float>(i) / STEPS;
         const float rad = (start + (head - start) * t) / RAD_TO_DEG;
         const sf::Vector2f dir(std::cos(rad), std::sin(rad));
         strip.append(sf::Vertex(e.position + dir * (e.radius * 0.45f), rgba(255, 255, 255, 0.f)));
@@ -303,7 +305,7 @@ void CombatView::drawSlash(sf::RenderWindow& window, const Combat::Effect& e) co
     window.draw(strip);
 }
 
-// Taser: zigzag that changes 30 times a second
+// The zigzag of the taser changes 30 times per second
 void CombatView::drawBolt(sf::RenderWindow& window, const Combat::Effect& e) const {
     const float fade = 1.f - clamp01(e.age / e.duration);
     const sf::Vector2f d = e.target - e.position;

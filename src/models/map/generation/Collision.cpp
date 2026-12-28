@@ -1,7 +1,8 @@
-#include "core/Config.h"
 #include "models/map/MapGenerator.h"
-#include "models/map/Tiles.h"
 
+#include "core/Config.h"
+#include "models/map/Tiles.h"
+#include "utils/Geometry.h"
 #include <nlohmann/json.hpp>
 #include <cmath>
 #include <fstream>
@@ -9,20 +10,16 @@
 #include <map>
 #include <utility>
 
+/** Turns the tiles into hitboxes with the shapes of tiles.json */
+
 namespace {
     using json = nlohmann::json;
 
-    // (col, row) of a tile in map.png -> its hitbox shapes, with points between 0 and 1
+    // Shapes of each tile by column and row, their points go from 0 to 1
     using HitboxLibrary = std::map<std::pair<int, int>, std::vector<Hitbox::Polygon>>;
 
     constexpr auto HITBOX_FILE = "assets/hitboxes/tiles.json";
-    constexpr float PI = 3.14159265f;
-
     constexpr float BUSH_HIDE_RADIUS = TILE_SIZE * 0.4f;
-
-    bool isTile(const GameMap::Tile& a, const GameMap::Tile& b) {
-        return a.texture.col == b.texture.col && a.texture.row == b.texture.row;
-    }
 
     HitboxLibrary loadHitboxes() {
         HitboxLibrary library;
@@ -55,22 +52,20 @@ namespace {
         return library;
     }
 
-    // Transforms a point (0...1) from the JSON into a point in the world
     sf::Vector2f toWorld(const sf::Vector2f& point, const GameMap::Tile& tile, const int cellX, const int cellY) {
-        const auto &[offsetX, offsetY, scale, rotation] = tile.modifier;
-        constexpr float half = TILE_SIZE / 2.f;
+        const auto& [offsetX, offsetY, scale, rotation] = tile.modifier;
+        constexpr float HALF = TILE_SIZE / 2.f;
 
-        // Position relative to the center of the tile, in pixels
-        const float x = (point.x * TILE_SIZE - half) * scale;
-        const float y = (point.y * TILE_SIZE - half) * scale;
+        const float x = (point.x * TILE_SIZE - HALF) * scale;
+        const float y = (point.y * TILE_SIZE - HALF) * scale;
 
         const float angle = static_cast<float>(rotation) * PI / 180.f;
         const float rotatedX = x * std::cos(angle) - y * std::sin(angle);
         const float rotatedY = x * std::sin(angle) + y * std::cos(angle);
 
         return {
-            static_cast<float>(cellX * TILE_STEP) + half + offsetX + rotatedX,
-            static_cast<float>(cellY * TILE_STEP) + half + offsetY + rotatedY
+            static_cast<float>(cellX * TILE_STEP) + HALF + offsetX + rotatedX,
+            static_cast<float>(cellY * TILE_STEP) + HALF + offsetY + rotatedY
         };
     }
 }
@@ -83,7 +78,7 @@ void MapGenerator::buildCellCollision(Map& map, const int x, const int y) {
     cell.hideZones.clear();
 
     for (const GameMap::Tile& tile : cell.layers) {
-        if (isTile(tile, Tiles::PROP_BUSH)) {
+        if (sameTexture(tile.texture, Tiles::PROP_BUSH.texture)) {
             const sf::Vector2f center = toWorld({0.5f, 0.5f}, tile, x, y);
             cell.hideZones.push_back({center.x, center.y, BUSH_HIDE_RADIUS * tile.modifier.scale});
             continue;

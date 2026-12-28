@@ -1,22 +1,17 @@
-#include "OptionsView.h"
+#include "views/menu/OptionsView.h"
 
-#include "Drawing.h"
-#include "core/Settings.h"
-
+#include "views/menu/Drawing.h"
 #include <iostream>
+#include <string>
 
-// Button areas, relative to the window center
-static sf::FloatRect brightnessMinus(const sf::Vector2f c)   { return {c.x - 160, c.y - 165, 56, 56}; }
-static sf::FloatRect brightnessPlus(const sf::Vector2f c)    { return {c.x + 104, c.y - 165, 56, 56}; }
-static sf::FloatRect volumeMinus(const sf::Vector2f c)       { return {c.x - 160, c.y - 55, 56, 56};  }
-static sf::FloatRect volumePlus(const sf::Vector2f c)        { return {c.x + 104, c.y - 55, 56, 56};  }
-static sf::FloatRect characterPrevious(const sf::Vector2f c) { return {c.x - 160, c.y + 70, 56, 56};  }
-static sf::FloatRect characterNext(const sf::Vector2f c)     { return {c.x + 104, c.y + 70, 56, 56};  }
-static sf::FloatRect backButton(const sf::Vector2f c)        { return {c.x - 100, c.y + 210, 200, 56};}
+namespace {
+    constexpr int CHARACTER_SIZE = 270;   // one skin in player.png
+    constexpr float PREVIEW_SIZE = 72.f;
+    constexpr float BUTTON_SIZE = 56.f;
 
-static constexpr int CHARACTER_SIZE = 270;   // Skin size (player.png)
-static constexpr int CHARACTER_COUNT = 4;
-static constexpr float PREVIEW_SIZE = 72.f;  // size displayed in the menu
+    // Top of each row, from the center of the window
+    constexpr float ROW_TOP[OptionsView::ROW_COUNT] = {-165.f, -55.f, 70.f, 210.f};
+}
 
 OptionsView::OptionsView() {
     if (!spriteSheet.loadFromFile("assets/textures/player.png")) {
@@ -26,44 +21,26 @@ OptionsView::OptionsView() {
     spriteSheet.setSmooth(true);
 }
 
-void OptionsView::handleEvent(const sf::Event& event, const sf::RenderWindow& window, Settings& settings) {
-    if (event.type == sf::Event::KeyPressed) {
-        if (event.key.code == sf::Keyboard::Escape) back = true;
-        if (event.key.code == sf::Keyboard::Down) selection = (selection + 1) % 4;
-        if (event.key.code == sf::Keyboard::Up)   selection = (selection + 3) % 4;
-        if (event.key.code == sf::Keyboard::Enter && selection == 3) back = true;
-
-        int step = 0;
-        if (event.key.code == sf::Keyboard::Left)  step = -1;
-        if (event.key.code == sf::Keyboard::Right) step = 1;
-        if (step != 0) {
-            if (selection == 0) settings.changeBrightness(step * 10);
-            if (selection == 1) settings.changeVolume(step * 10);
-            if (selection == 2) settings.character = (settings.character + CHARACTER_COUNT + step) % CHARACTER_COUNT;
-        }
-    }
-
-    if (event.type != sf::Event::MouseButtonPressed) return;
-
-    const sf::Vector2f c = windowCenter(window);
-    const sf::Vector2f mouse = mouseToView(window, event.mouseButton.x, event.mouseButton.y);
-    const float x = mouse.x;
-    const float y = mouse.y;
-
-    if (brightnessMinus(c).contains(x, y))    settings.changeBrightness(-10);
-    if (brightnessPlus(c).contains(x, y))     settings.changeBrightness(+10);
-    if (volumeMinus(c).contains(x, y))        settings.changeVolume(-10);
-    if (volumePlus(c).contains(x, y))         settings.changeVolume(+10);
-    if (characterPrevious(c).contains(x, y))  settings.character = (settings.character + CHARACTER_COUNT - 1) % CHARACTER_COUNT;
-    if (characterNext(c).contains(x, y))      settings.character = (settings.character + 1) % CHARACTER_COUNT;
-    if (backButton(c).contains(x, y))         back = true;
+sf::FloatRect OptionsView::previousArea(const Row row, const sf::Vector2f center) {
+    return {center.x - 160, center.y + ROW_TOP[row], BUTTON_SIZE, BUTTON_SIZE};
 }
 
-void OptionsView::draw(sf::RenderWindow& window, const sf::Font& font, const Settings& settings, const bool overGame) {
+sf::FloatRect OptionsView::nextArea(const Row row, const sf::Vector2f center) {
+    return {center.x + 104, center.y + ROW_TOP[row], BUTTON_SIZE, BUTTON_SIZE};
+}
+
+sf::FloatRect OptionsView::backArea(const sf::Vector2f center) {
+    return {center.x - 100, center.y + ROW_TOP[BACK], 200, BUTTON_SIZE};
+}
+
+void OptionsView::draw(
+    sf::RenderWindow& window, const sf::Font& font, const Settings& settings,
+    const int selection, const bool showSelection, const bool overGame
+) const {
     const sf::Vector2f c = windowCenter(window);
 
     if (overGame) {
-        drawDim(window);   // The game is already drawn behind
+        drawDim(window);
         drawPanel(window);
     } else {
         drawBackground(window);
@@ -71,40 +48,35 @@ void OptionsView::draw(sf::RenderWindow& window, const sf::Font& font, const Set
 
     drawText(window, font, "Options", 46, c.x, c.y - 255, WALL_LIGHT, 3);
 
-    // Brightness
     drawText(window, font, "Luminosité", 24, c.x, c.y - 185);
-    drawButton(window, font, brightnessMinus(c), "-");
-    drawButton(window, font, brightnessPlus(c), "+");
+    drawButton(window, font, previousArea(BRIGHTNESS, c), "-");
+    drawButton(window, font, nextArea(BRIGHTNESS, c), "+");
     drawText(window, font, std::to_string(settings.brightness) + " %", 30, c.x, c.y - 137);
 
-    // Volume
     drawText(window, font, "Son", 24, c.x, c.y - 75);
-    drawButton(window, font, volumeMinus(c), "-");
-    drawButton(window, font, volumePlus(c), "+");
+    drawButton(window, font, previousArea(VOLUME, c), "-");
+    drawButton(window, font, nextArea(VOLUME, c), "+");
     drawText(window, font, std::to_string(settings.volume) + " %", 30, c.x, c.y - 27);
 
-    // Character
     drawText(window, font, "Personnage", 24, c.x, c.y + 35);
-    drawButton(window, font, characterPrevious(c), "<");
-    drawButton(window, font, characterNext(c), ">");
+    drawButton(window, font, previousArea(CHARACTER, c), "<");
+    drawButton(window, font, nextArea(CHARACTER, c), ">");
+    drawCharacter(window, settings.character);
 
-    if (spriteSheet.getSize().x > 0) {  // the image was loaded correctly
-        const sf::IntRect frame(settings.character * CHARACTER_SIZE, 0, CHARACTER_SIZE, CHARACTER_SIZE);
+    drawButton(window, font, backArea(c), "Retour", showSelection && selection == BACK);
 
-        sf::Sprite sprite(spriteSheet, frame);
-        sprite.setOrigin(CHARACTER_SIZE / 2.f, CHARACTER_SIZE / 2.f);
-        sprite.setScale(PREVIEW_SIZE / CHARACTER_SIZE, PREVIEW_SIZE / CHARACTER_SIZE);
-        sprite.setPosition(c.x, c.y + 98);
-        window.draw(sprite);
-    }
+    if (showSelection) drawPawn(window, c.x - 208, c.y + ROW_TOP[selection] + 18);
+}
 
-    drawButton(window, font, backButton(c), "Retour", showSelection && selection == 3);
+void OptionsView::drawCharacter(sf::RenderWindow& window, const int character) const {
+    if (spriteSheet.getSize().x == 0) return;
 
-    const float rowY[4] = {brightnessMinus(c).top, volumeMinus(c).top, characterPrevious(c).top, backButton(c).top};
-    sf::CircleShape pawn(10);
-    pawn.setFillColor(sf::Color(53, 194, 122));
-    pawn.setOutlineThickness(4);
-    pawn.setOutlineColor(sf::Color::White);
-    pawn.setPosition(c.x - 208, rowY[selection] + 18);
-    if (showSelection) window.draw(pawn);
+    const sf::Vector2f c = windowCenter(window);
+    const sf::IntRect frame(character * CHARACTER_SIZE, 0, CHARACTER_SIZE, CHARACTER_SIZE);
+
+    sf::Sprite sprite(spriteSheet, frame);
+    sprite.setOrigin(CHARACTER_SIZE / 2.f, CHARACTER_SIZE / 2.f);
+    sprite.setScale(PREVIEW_SIZE / CHARACTER_SIZE, PREVIEW_SIZE / CHARACTER_SIZE);
+    sprite.setPosition(c.x, c.y + 98);
+    window.draw(sprite);
 }

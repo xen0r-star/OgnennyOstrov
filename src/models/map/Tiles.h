@@ -3,6 +3,8 @@
 
 #include "models/map/Tile.h"
 
+/** Every tile of map.png, named by its column and row in the image */
+
 namespace Tiles {
     inline constexpr auto FLOOR_STONE_PLAIN         = GameMap::Tile(GameMap::Texture(0, 0));
     inline constexpr auto FLOOR_STONE_TILES         = GameMap::Tile(GameMap::Texture(0, 1));

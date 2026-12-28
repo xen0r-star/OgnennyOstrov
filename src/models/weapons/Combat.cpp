@@ -1,11 +1,20 @@
 #include "models/weapons/Combat.h"
 
+#include "models/weapons/WeaponAtlas.h"
+#include "utils/Geometry.h"
 #include <algorithm>
 #include <cmath>
 
+/** Shots, projectiles, explosions and effects of the weapons */
+
 namespace {
-    constexpr float PI = 3.14159265f;
-    constexpr float RAD_TO_DEG = 180.f / PI;
+    constexpr float WALL_MARGIN = 6.f;
+    constexpr float SHAKE_DISTANCE = 800.f;
+
+    template <typename T>
+    void removeAt(std::vector<T>& list, const std::size_t index) {
+        list.erase(list.begin() + static_cast<std::ptrdiff_t>(index));
+    }
 }
 
 float Combat::meleeDuration(const Weapons::Weapon& weapon) {
@@ -26,13 +35,13 @@ void Combat::clear() {
     shakeAmount = 0.f;
 }
 
-void Combat::update(const sf::Time dt, Character& prisoner, const Map& map, const Geometry& geometry) {
+void Combat::update(const sf::Time dt, Character& prisoner, const Map& map) {
     const float seconds = dt.asSeconds();
     blastList.clear();
     meleeList.clear();
     playerPosition = prisoner.getPosition();
 
-    handleTrigger(prisoner, map, geometry);
+    handleTrigger(prisoner, map, weaponGeometry(prisoner));
     updateProjectiles(seconds, map);
     updatePlaced(seconds);
     updateEffects(seconds);
@@ -65,8 +74,21 @@ std::size_t Combat::countPlaced(const Style style) const {
         [style](const Placed& p) { return p.style == style; }));
 }
 
-float Combat::lengthOf(const sf::Vector2f v) {
-    return std::sqrt(v.x * v.x + v.y * v.y);
+Combat::Geometry Combat::weaponGeometry(const Character& prisoner) {
+    Geometry geometry;
+
+    const WeaponAtlas::Sprite* sprite = WeaponAtlas::find(prisoner.getWeapon());
+    const Weapons::Weapon* weapon = prisoner.getWeaponType();
+    if (sprite == nullptr || weapon == nullptr) return geometry;
+
+    geometry.forward = WeaponAtlas::reach(*sprite) * WeaponAtlas::UNIT;
+    geometry.lateral = sprite->offset.x * WeaponAtlas::UNIT;
+
+    // Thrown and placed weapons can be used against a wall
+    const bool needsRoom = weapon->kind == Weapons::WeaponKind::Melee || weapon->kind == Weapons::WeaponKind::Ranged;
+    geometry.blocked = needsRoom && WeaponAtlas::isBlocked(*sprite, prisoner.getWallDistance());
+
+    return geometry;
 }
 
 sf::Vector2f Combat::rotated(const sf::Vector2f v, const float degrees) {
@@ -80,10 +102,10 @@ bool Combat::isThrown(const Style style) {
     return style == Style::Molotov || style == Style::Dynamite || style == Style::Smoke;
 }
 
-// Last point between the body and the muzzle that is not inside a wall
+// Last point before a wall between the body and the muzzle
 sf::Vector2f Combat::safeMuzzle(const sf::Vector2f center, const sf::Vector2f target, const Map& map) {
     sf::Vector2f direction = target - center;
-    const float distance = lengthOf(direction);
+    const float distance = length(direction);
     if (distance < 0.001f) return center;
 
     direction = direction / distance;
@@ -95,7 +117,7 @@ void Combat::handleTrigger(Character& prisoner, const Map& map, const Geometry& 
     const Weapons::Weapon* weapon = prisoner.getWeaponType();
     if (weapon == nullptr || !prisoner.wantsToFire()) return;
 
-    // C4: if one is already placed, the next press detonates it instead of placing another
+    // The second press on a C4 makes the first one explode
     if (weapon->style == Style::C4 && countPlaced(Style::C4) > 0) {
         detonateAll(Style::C4);
         prisoner.onDetonated(0.5f);
@@ -114,8 +136,8 @@ void Combat::fire(const Character& prisoner, const Weapons::Weapon& weapon, cons
     const sf::Vector2f side(-aim.y, aim.x);
     const float wall = prisoner.getWallDistance();
 
-    // The muzzle must not end up behind the wall
-    const float forward = std::clamp(geometry.forward, 0.f, std::max(0.f, wall - 6.f));
+    // The muzzle must not go through the wall
+    const float forward = std::clamp(geometry.forward, 0.f, std::max(0.f, wall - WALL_MARGIN));
     const sf::Vector2f muzzle = safeMuzzle(center, center + aim * forward + side * geometry.lateral, map);
     const float angle = std::atan2(aim.y, aim.x) * RAD_TO_DEG;
 
@@ -145,12 +167,12 @@ void Combat::fire(const Character& prisoner, const Weapons::Weapon& weapon, cons
             break;
 
         case Style::Taser: {
-            const float length = std::min(weapon.range, Character::castRay(muzzle, aim, weapon.range, map));
+            const float boltLength = std::min(weapon.range, Character::castRay(muzzle, aim, weapon.range, map));
             Effect bolt = makeEffect(EffectKind::Bolt, muzzle, 0.f, 0.18f);
-            bolt.target = muzzle + aim * length;
+            bolt.target = muzzle + aim * boltLength;
             effectList.push_back(bolt);
-            // Hits like a thrust, up to the end of the bolt
-            meleeList.push_back({center, aim, forward + length, 0.f, weapon.damage});
+            // Hits like a stab up to the end of the bolt
+            meleeList.push_back({center, aim, forward + boltLength, 0.f, weapon.damage});
             addSpark(bolt.target, angle + 180.f, 14.f);
             break;
         }
@@ -158,8 +180,8 @@ void Combat::fire(const Character& prisoner, const Weapons::Weapon& weapon, cons
         case Style::Molotov:
         case Style::Dynamite:
         case Style::Smoke: {
-            // Thrown from the hand, lands where the mouse is (at most `range` away)
-            const float handForward = std::min(40.f, std::max(0.f, wall - 6.f));
+            // Leaves the hand and lands on the mouse
+            const float handForward = std::min(40.f, std::max(0.f, wall - WALL_MARGIN));
             const float target = std::clamp(prisoner.getAimDistance(), THROW_MIN_DISTANCE, weapon.range);
 
             Projectile p;
@@ -211,7 +233,7 @@ void Combat::spawnShots(const Character& prisoner, const Weapons::Weapon& weapon
         switch (weapon.style) {
             case Style::Pellets:
                 speed *= uniform(0.88f, 1.08f);
-                p.damage = weapon.damage / static_cast<float>(count);   // shared by the pellets
+                p.damage = weapon.damage / static_cast<float>(count);   // shared between the pellets
                 p.life = weapon.range / speed;
                 break;
             case Style::Flame:
@@ -222,7 +244,7 @@ void Combat::spawnShots(const Character& prisoner, const Weapons::Weapon& weapon
             case Style::Rocket:
                 p.maxSpeed = speed;
                 p.accel = 2600.f;
-                speed = 300.f;   // leaves slowly, then accelerates
+                speed = 300.f;   // starts slowly then accelerates
                 p.life = weapon.range / (p.maxSpeed * 0.75f);
                 break;
             default:
@@ -243,7 +265,7 @@ float Combat::hitCharacter(const sf::Vector2f center, const float radius) {
         const bool canHit = p.style == Style::Bullet || p.style == Style::Pellets || p.style == Style::Flame ||
                             p.style == Style::Rocket || p.style == Style::Grenade;
 
-        if (!canHit || lengthOf(p.position - center) > radius) {
+        if (!canHit || length(p.position - center) > radius) {
             ++i;
             continue;
         }
@@ -253,7 +275,7 @@ float Combat::hitCharacter(const sf::Vector2f center, const float radius) {
         } else {
             damage += p.damage;
         }
-        projectileList.erase(projectileList.begin() + static_cast<std::ptrdiff_t>(i));
+        removeAt(projectileList, i);
     }
     return damage;
 }
@@ -264,9 +286,9 @@ void Combat::updateProjectiles(const float seconds, const Map& map) {
         const float previousAge = p.age;
         p.age += seconds;
 
-        if (p.accel > 0.f) {   // rocket
-            const float speed = std::min(lengthOf(p.velocity) + p.accel * seconds, p.maxSpeed);
-            p.velocity = p.velocity / std::max(lengthOf(p.velocity), 0.001f) * speed;
+        if (p.accel > 0.f) {
+            const float speed = std::min(length(p.velocity) + p.accel * seconds, p.maxSpeed);
+            p.velocity = p.velocity / std::max(length(p.velocity), 0.001f) * speed;
         }
 
         // Thrown objects only move until they land
@@ -275,7 +297,7 @@ void Combat::updateProjectiles(const float seconds, const Map& map) {
 
         sf::Vector2f direction(0.f, 0.f);
         bool hitWall = false;
-        const float speed = lengthOf(p.velocity);
+        const float speed = length(p.velocity);
         if (speed > 0.f && movingTime > 0.f) {
             direction = p.velocity / speed;
             const float step = speed * movingTime;
@@ -324,11 +346,11 @@ void Combat::updateProjectiles(const float seconds, const Map& map) {
             case Style::Molotov:
             case Style::Dynamite:
             case Style::Smoke:
-                if (hitWall) {   // stops against the wall
+                if (hitWall) {
                     p.flightTime = p.age;
                     p.velocity = {0.f, 0.f};
                 }
-                if (p.age >= p.flightTime && p.age >= p.fuse) {   // landed and fuse over
+                if (p.age >= p.flightTime && p.age >= p.fuse) {   // landed and ready to explode
                     if (p.style == Style::Molotov) addFire(p.position, p.blast, p.damage);
                     else if (p.style == Style::Dynamite) explode(p.position, p.blast, p.damage);
                     else addSmoke(p.position, p.blast);
@@ -341,7 +363,7 @@ void Combat::updateProjectiles(const float seconds, const Map& map) {
                 break;
         }
 
-        if (remove) projectileList.erase(projectileList.begin() + static_cast<std::ptrdiff_t>(i));
+        if (remove) removeAt(projectileList, i);
         else ++i;
     }
 }
@@ -355,8 +377,8 @@ void Combat::triggerMines(const sf::Vector2f position) {
     for (std::size_t i = 0; i < placedList.size();) {
         const Placed item = placedList[i];
         const bool armed = item.age >= item.armTime;
-        if (item.style == Style::Mine && armed && lengthOf(position - item.position) < MINE_TRIGGER_RADIUS) {
-            placedList.erase(placedList.begin() + static_cast<std::ptrdiff_t>(i));
+        if (item.style == Style::Mine && armed && length(position - item.position) < MINE_TRIGGER_RADIUS) {
+            removeAt(placedList, i);
             explode(item.position, item.blast, item.damage, true);
         } else {
             ++i;
@@ -370,14 +392,14 @@ bool Combat::smokeBetween(const sf::Vector2f from, const sf::Vector2f to) const 
 
     for (const Effect& e : effectList) {
         if (e.kind != EffectKind::Smoke) continue;
-        if (e.age < 0.5f || e.age > e.duration - 1.5f) continue;   // still too thin, or fading away
+        if (e.age < 0.5f || e.age > e.duration - 1.5f) continue;   // still too thin or already fading
 
-        // Point of the line that is the closest to the center of the smoke
+        // Closest point of the line to the center of the smoke
         const sf::Vector2f toSmoke = e.position - from;
         float t = 0.f;
         if (lengthSquared > 0.f) t = std::clamp((toSmoke.x * line.x + toSmoke.y * line.y) / lengthSquared, 0.f, 1.f);
 
-        if (lengthOf(from + line * t - e.position) < e.radius) return true;
+        if (length(from + line * t - e.position) < e.radius) return true;
     }
     return false;
 }
@@ -385,7 +407,7 @@ bool Combat::smokeBetween(const sf::Vector2f from, const sf::Vector2f to) const 
 void Combat::updateEffects(const float seconds) {
     for (Effect& e : effectList) {
         e.age += seconds;
-        // Fire burns a little every frame
+        // A fire makes a small blast every frame
         if (e.kind == EffectKind::Fire) blastList.push_back({e.position, e.radius, e.damage * seconds, false});
     }
     effectList.erase(std::remove_if(effectList.begin(), effectList.end(),
@@ -396,7 +418,7 @@ void Combat::detonateAll(const Style style) {
     for (std::size_t i = 0; i < placedList.size();) {
         if (placedList[i].style == style) {
             const Placed item = placedList[i];
-            placedList.erase(placedList.begin() + static_cast<std::ptrdiff_t>(i));
+            removeAt(placedList, i);
             explode(item.position, item.blast, item.damage);
         } else {
             ++i;
@@ -409,7 +431,7 @@ void Combat::explode(const sf::Vector2f position, const float radius, const floa
     effectList.push_back(makeEffect(EffectKind::Scorch, position, radius * 0.8f, 14.f));
     blastList.push_back({position, radius, damage, hurtsOwner});
 
-    const float proximity = std::clamp(1.f - lengthOf(playerPosition - position) / 800.f, 0.f, 1.f);
+    const float proximity = std::clamp(1.f - length(playerPosition - position) / SHAKE_DISTANCE, 0.f, 1.f);
     shakeAmount = std::max(shakeAmount, radius * 0.1f * proximity);
 }
 

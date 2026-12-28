@@ -1,56 +1,51 @@
-#include "PrisonerView.h"
-#include "SFML/Graphics/CircleShape.hpp"
-#include "SFML/Graphics/Sprite.hpp"
+#include "views/PrisonerView.h"
+
 #include "core/Config.h"
 #include "models/weapons/Combat.h"
-#include "views/Weapons.h"
+#include "utils/Geometry.h"
+#include <SFML/Graphics/CircleShape.hpp>
+#include <SFML/Graphics/Sprite.hpp>
 #include <algorithm>
 #include <cmath>
 #include <iostream>
 
 namespace {
-    constexpr int FRAME_SIZE = 270;           // Skin size (player.png)
-    constexpr int SKIN_COUNT = 4;             // Number of skins
-    constexpr float REFERENCE_SPEED = 400.f;  // Player speed
+    constexpr int FRAME_SIZE = 270;   // one skin in player.png
+    constexpr float REFERENCE_SPEED = 400.f;
 
-    constexpr int HAND_SIZE = 108;            // Hand size (player.png)
-    constexpr int HAND_SHEET_Y = FRAME_SIZE;  // Hand position in the sprite sheet
+    constexpr int HAND_SIZE = 108;   // one hand in player.png
+    constexpr int HAND_SHEET_Y = FRAME_SIZE;   // the hands are below the skins
 
-    constexpr float SPRITE_SCALE = PLAYER_DRAW_SIZE / FRAME_SIZE;   // player.png -> screen
+    constexpr float SPRITE_SCALE = PLAYER_DRAW_SIZE / FRAME_SIZE;
 
     constexpr float ATLAS_UNIT = WeaponAtlas::UNIT;
 
-    // Bare hands, same coordinates as the atlas
+    // Same coordinates as the atlas
     constexpr WeaponAtlas::Point BARE_HAND_LEFT  {-12.f, -24.f};
     constexpr WeaponAtlas::Point BARE_HAND_RIGHT { 12.f, -24.f};
     constexpr float BARE_HAND_REACH = -BARE_HAND_RIGHT.y + WeaponAtlas::HAND_DIAMETER / 2.f;
-    constexpr float HAND_SWING = 0.f;         // Bare hands swing amplitude while walking (px)
+    constexpr float HAND_SWING = 0.f;
 
-    constexpr float RAISE_SPEED = 20.f;       // How fast the weapon goes up / down
+    constexpr float RAISE_SPEED = 20.f;
 
-    // The wall ray must reach as far as the longest weapon
-    static_assert(WeaponAtlas::longestReach() * ATLAS_UNIT + WeaponAtlas::WALL_TOLERANCE <= Character::WALL_PROBE_LENGTH,
-                  "Prisoner::WALL_PROBE_LENGTH is shorter than the longest weapon");
+    constexpr float HIDDEN_ALPHA = 110.f;   // out of 255
+    constexpr float HIDE_SPEED   = 10.f;
 
-    constexpr float HIDDEN_ALPHA = 110.f;  // Player opacity in a bush (0-255)
-    constexpr float HIDE_SPEED   = 10.f;   // Fade speed
-
-    constexpr float PI = 3.14159265f;
-    constexpr float RAD_TO_DEG = 180.f / PI;
-
-    constexpr float MUZZLE_FLASH_TIME = 0.06f;   // Seconds
-    constexpr float RELEASE_TIME = 0.12f;        // Seconds before a thrown / placed weapon leaves the hands
+    constexpr float MUZZLE_FLASH_TIME = 0.06f;
+    constexpr float RELEASE_TIME = 0.12f;   // time before a thrown weapon leaves the hands
 
     using Style = Weapons::AttackStyle;
 
-    // Hands movement during an attack, around the main hand
+    // Move of the hands during an attack, around the main hand
     struct Motion {
-        float angle = 0.f;    // degrees, clockwise (towards the right of the player)
-        float thrust = 0.f;   // atlas units, > 0 = forward
-        float shake = 0.f;    // atlas units, sideways
+        float angle = 0.f;   // clockwise degrees
+        float thrust = 0.f;   // forward, in atlas units
+        float shake = 0.f;   // sideways, in atlas units
     };
 
-    float easeInOut(const float t) { return t * t * (3.f - 2.f * t); }
+    float easeInOut(const float t) {
+        return t * t * (3.f - 2.f * t);
+    }
 
     bool isThrownOrPlaced(const Style style) {
         return style == Style::Molotov || style == Style::Dynamite || style == Style::Smoke ||
@@ -62,7 +57,7 @@ namespace {
                style == Style::Grenade || style == Style::Taser || style == Style::Flame;
     }
 
-    // nullptr = bare hands (also once a grenade / mine has left the hands)
+    // Bare hands too when a grenade or a mine has just left the hands
     const WeaponAtlas::Sprite* visibleWeapon(const Character& prisoner) {
         const Weapons::Weapon* type = prisoner.getWeaponType();
         if (type != nullptr && isThrownOrPlaced(type->style) && prisoner.getAmmo() <= 0 &&
@@ -99,7 +94,7 @@ namespace {
                 }
                 break;
             }
-            case Style::Saw:              // shakes while the trigger is held
+            case Style::Saw:   // shakes while the trigger is held
                 if (prisoner.isTriggerHeld()) {
                     motion.shake = 0.8f * std::sin(time * 95.f);
                     motion.angle = 1.6f * std::sin(time * 73.f);
@@ -108,7 +103,7 @@ namespace {
                 break;
             case Style::Molotov:
             case Style::Dynamite:
-            case Style::Smoke:            // throwing arm
+            case Style::Smoke:   // throw
                 if (age < RELEASE_TIME) {
                     const float u = age / RELEASE_TIME;
                     motion.thrust = 12.f * std::sin(PI * u);
@@ -116,16 +111,15 @@ namespace {
                 }
                 break;
             case Style::C4:
-            case Style::Mine:             // puts it down in front
+            case Style::Mine:   // puts it on the ground
                 if (age < RELEASE_TIME) motion.thrust = 10.f * std::sin(PI * age / RELEASE_TIME);
                 break;
-            default: {                    // firearms: recoil
+            default: {   // recoil of the guns
                 const float kickPx = std::clamp(2.f + weapon.damage * 0.12f, 2.f, 14.f);
                 const float decay = std::exp(-age * 22.f);
                 motion.thrust = -kickPx / ATLAS_UNIT * decay;
                 motion.angle = (prisoner.getShotCount() % 2 == 0 ? 1.f : -1.f) * kickPx * 0.25f * decay;
 
-                // Fast automatic weapons shake
                 if (weapon.automatic && weapon.fireRate >= 12.f && age < 0.2f) {
                     motion.shake = 0.5f * std::sin(time * 85.f);
                 }
@@ -135,11 +129,11 @@ namespace {
         return motion;
     }
 
-    // Raised pose (wall / reload), then the attack motion
+    // Raised pose in front of a wall or for a reload, then the move of the attack
     struct Hold {
         WeaponAtlas::Pose pose{1.f, 0.f, 0.f};
         Motion motion;
-        WeaponAtlas::Point pivot{0.f, 0.f};   // main hand, after the pose
+        WeaponAtlas::Point pivot{0.f, 0.f};   // main hand after the pose
 
         WeaponAtlas::Point apply(const WeaponAtlas::Point p, const bool withMotion = true) const {
             const WeaponAtlas::Point raised = pose.apply(p);
@@ -163,10 +157,9 @@ PrisonerView::PrisonerView(const std::string& texturePath) {
     if (!weaponTexture.loadFromFile("assets/textures/weapons.png")) {
         std::cerr << "Could not load assets/textures/weapons.png" << std::endl;
     } else {
-        // 1 if weapons.png is WeaponAtlas::WIDTH px wide, 3 if it is 3 times bigger...
+        // The image can be bigger than the atlas, but only by a whole number
         weaponTexelScale = static_cast<float>(weaponTexture.getSize().x) / WeaponAtlas::WIDTH;
 
-        // Must be a whole number, the same in width and height
         const float scaleY = static_cast<float>(weaponTexture.getSize().y) / WeaponAtlas::HEIGHT;
         if (std::abs(weaponTexelScale - std::round(weaponTexelScale)) > 0.001f ||
             std::abs(weaponTexelScale - scaleY) > 0.001f) {
@@ -191,7 +184,7 @@ void PrisonerView::update(const sf::Time dt, const Character& prisoner, const bo
     const sf::Vector2f delta = prisoner.getPosition() - lastPosition;
     lastPosition = prisoner.getPosition();
 
-    const float distance = std::sqrt(delta.x * delta.x + delta.y * delta.y);
+    const float distance = length(delta);
     const float target = std::min(distance / seconds / REFERENCE_SPEED, 1.f);
 
     moveAmount += (target - moveAmount) * (1.f - std::exp(-14.f * seconds));
@@ -199,7 +192,7 @@ void PrisonerView::update(const sf::Time dt, const Character& prisoner, const bo
     idleTime += seconds;
     hideAmount += ((hidden ? 1.f : 0.f) - hideAmount) * (1.f - std::exp(-HIDE_SPEED * seconds));
 
-    // Wall in front: raise the weapon (or the fists) smoothly
+    // Raises the weapon smoothly in front of a wall
     const WeaponAtlas::Sprite* weapon = visibleWeapon(prisoner);
     const float wallDistance = prisoner.getWallDistance();
     const float targetRaise = weapon != nullptr
@@ -208,25 +201,24 @@ void PrisonerView::update(const sf::Time dt, const Character& prisoner, const bo
     raiseAmount += (targetRaise - raiseAmount) * (1.f - std::exp(-RAISE_SPEED * seconds));
 }
 
-void PrisonerView::draw(sf::RenderWindow& window, const Character& prisoner, int character) const {
-    character = std::clamp(character, 0, SKIN_COUNT - 1);
+void PrisonerView::draw(sf::RenderWindow& window, const Character& prisoner, int skin) const {
+    skin = std::clamp(skin, 0, SKIN_COUNT - 1);
     const sf::Vector2f pos = prisoner.getPosition();
 
-    const float swing = std::sin(walkPhase) * moveAmount;                      // -1..1
-    const float bounce = std::abs(std::sin(walkPhase)) * moveAmount;         //  0..1
-    const float breath = std::sin(idleTime * 2.2f) * (1.f - moveAmount);     // Breathing at rest
+    const float swing = std::sin(walkPhase) * moveAmount;
+    const float bounce = std::abs(std::sin(walkPhase)) * moveAmount;
+    const float breath = std::sin(idleTime * 2.2f) * (1.f - moveAmount);
     const sf::Color tint(255, 255, 255, static_cast<sf::Uint8>(
         255.f + (HIDDEN_ALPHA - 255.f) * hideAmount)
     );
 
     const sf::Vector2f aim = prisoner.getAimDirection();
-    const sf::Vector2f side(-aim.y, aim.x);                                   // right of the player
-    const float rotation = std::atan2(aim.y, aim.x) * RAD_TO_DEG + 90.f;     // sprites point up (-y)
+    const sf::Vector2f side(-aim.y, aim.x);
+    const float rotation = std::atan2(aim.y, aim.x) * RAD_TO_DEG + 90.f;   // the sprites look up
 
-    // Weapon and hands follow the body
     const sf::Vector2f center(pos.x, pos.y - bounce * 3.f + breath * 1.5f);
 
-    // Atlas coordinates -> world position
+    // From the atlas to the world
     const auto toWorld = [&](const WeaponAtlas::Point p) {
         return center + side * (p.x * ATLAS_UNIT) - aim * (p.y * ATLAS_UNIT);
     };
@@ -234,7 +226,7 @@ void PrisonerView::draw(sf::RenderWindow& window, const Character& prisoner, int
     const Weapons::Weapon* type = prisoner.getWeaponType();
     const WeaponAtlas::Sprite* weapon = visibleWeapon(prisoner);
 
-    // Reloading: the weapon comes down and tilts, then goes back
+    // During a reload the weapon goes down, tilts and comes back
     const float reloadAmount = prisoner.isReloading() ? std::sin(PI * prisoner.getReloadProgress()) : 0.f;
     const float raise = std::max(raiseAmount, 0.55f * reloadAmount);
 
@@ -246,39 +238,19 @@ void PrisonerView::draw(sf::RenderWindow& window, const Character& prisoner, int
         hold.motion.angle += 22.f * reloadAmount;
     }
 
-    // 1. Weapon (under the body)
     if (weapon != nullptr) {
         drawWeapon(window, *weapon, toWorld(hold.apply(weapon->offset)), rotation + hold.motion.angle,
                    hold.pose.scale, tint);
 
-        // Muzzle flash
         const float age = prisoner.getShotAge();
         if (type != nullptr && hasMuzzleFlash(type->style) && age < MUZZLE_FLASH_TIME && raise < 0.5f) {
             const sf::Vector2f muzzle = toWorld(hold.apply({weapon->offset.x, -WeaponAtlas::reach(*weapon)}));
-            const float fade = 1.f - age / MUZZLE_FLASH_TIME;
-            const float size = std::clamp(5.f + type->damage * 0.07f + (type->pellets > 1 ? 4.f : 0.f), 5.f, 15.f)
-                               * (0.7f + 0.3f * fade);
-            const float turn = static_cast<float>(prisoner.getShotCount() * 47 % 360);
-
-            sf::CircleShape flash(size, 6);
-            flash.setOrigin(size, size);
-            flash.setPosition(muzzle);
-            flash.setRotation(turn);
-            flash.setFillColor(sf::Color(255, 170, 50, static_cast<sf::Uint8>(230.f * fade)));
-            window.draw(flash);
-
-            sf::CircleShape core(size * 0.5f, 5);
-            core.setOrigin(size * 0.5f, size * 0.5f);
-            core.setPosition(muzzle);
-            core.setRotation(-turn);
-            core.setFillColor(sf::Color(255, 245, 190, static_cast<sf::Uint8>(255.f * fade)));
-            window.draw(core);
+            drawMuzzleFlash(window, *type, prisoner, muzzle);
         }
     }
 
-    // 2. Body
-    if (texture.getSize().x >= static_cast<unsigned>(FRAME_SIZE * (character + 1))) {
-        sf::Sprite body(texture, sf::IntRect(character * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE));
+    if (texture.getSize().x >= static_cast<unsigned>(FRAME_SIZE * (skin + 1))) {
+        sf::Sprite body(texture, sf::IntRect(skin * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE));
         body.setOrigin(FRAME_SIZE / 2.f, FRAME_SIZE / 2.f);
         body.setColor(tint);
 
@@ -287,21 +259,20 @@ void PrisonerView::draw(sf::RenderWindow& window, const Character& prisoner, int
         window.draw(body);
     }
 
-    // 3. Hands (over the body and the weapon)
-    if (texture.getSize().x >= static_cast<unsigned>(HAND_SIZE * (character + 1)) &&
+    if (texture.getSize().x >= static_cast<unsigned>(HAND_SIZE * (skin + 1)) &&
         texture.getSize().y >= static_cast<unsigned>(HAND_SHEET_Y + HAND_SIZE)) {
-        sf::Sprite hand(texture, sf::IntRect(character * HAND_SIZE, HAND_SHEET_Y, HAND_SIZE, HAND_SIZE));
+        sf::Sprite hand(texture, sf::IntRect(skin * HAND_SIZE, HAND_SHEET_Y, HAND_SIZE, HAND_SIZE));
         hand.setOrigin(HAND_SIZE / 2.f, HAND_SIZE / 2.f);
         hand.setScale(SPRITE_SCALE, SPRITE_SCALE);
         hand.setColor(tint);
-        hand.setRotation(rotation - 180.f);   // the hand sprite faces the other way
+        hand.setRotation(rotation - 180.f);   // the hand looks the other way in the image
 
-        // The left hand follows only if the weapon needs two hands
+        // The left hand only follows the weapon if it needs two hands
         const bool twoHands = weapon != nullptr && weapon->hands == 2;
         sf::Vector2f leftHand  = toWorld(hold.apply(weapon != nullptr ? weapon->handLeft  : BARE_HAND_LEFT, twoHands));
         sf::Vector2f rightHand = toWorld(hold.apply(weapon != nullptr ? weapon->handRight : BARE_HAND_RIGHT));
 
-        if (weapon == nullptr) {   // bare hands swing while walking
+        if (weapon == nullptr) {
             leftHand  += aim * (swing * HAND_SWING);
             rightHand -= aim * (swing * HAND_SWING);
         }
@@ -313,17 +284,38 @@ void PrisonerView::draw(sf::RenderWindow& window, const Character& prisoner, int
     }
 }
 
+void PrisonerView::drawMuzzleFlash(sf::RenderWindow& window, const Weapons::Weapon& weapon, const Character& prisoner,
+                                   const sf::Vector2f muzzle) {
+    const float fade = 1.f - prisoner.getShotAge() / MUZZLE_FLASH_TIME;
+    const float baseSize = 5.f + weapon.damage * 0.07f + (weapon.pellets > 1 ? 4.f : 0.f);
+    const float size = std::clamp(baseSize, 5.f, 15.f) * (0.7f + 0.3f * fade);
+    const float turn = static_cast<float>(prisoner.getShotCount() * 47 % 360);
+
+    sf::CircleShape flash(size, 6);
+    flash.setOrigin(size, size);
+    flash.setPosition(muzzle);
+    flash.setRotation(turn);
+    flash.setFillColor(sf::Color(255, 170, 50, static_cast<sf::Uint8>(230.f * fade)));
+    window.draw(flash);
+
+    sf::CircleShape core(size * 0.5f, 5);
+    core.setOrigin(size * 0.5f, size * 0.5f);
+    core.setPosition(muzzle);
+    core.setRotation(-turn);
+    core.setFillColor(sf::Color(255, 245, 190, static_cast<sf::Uint8>(255.f * fade)));
+    window.draw(core);
+}
+
 void PrisonerView::drawWeapon(sf::RenderWindow& window, const WeaponAtlas::Sprite& weapon,
                               const sf::Vector2f position, const float rotation, const float lengthScale,
                               const sf::Color tint) const {
-    if (weaponTexelScale <= 0.f) return;   // weapons.png not loaded
+    if (weaponTexelScale <= 0.f) return;
 
-    // Cell of the weapon in weapons.png (in pixels of the image)
     const int cell = static_cast<int>(std::lround(WeaponAtlas::CELL * weaponTexelScale));
 
     sf::Sprite sprite(weaponTexture, sf::IntRect(weapon.col * cell, weapon.row * cell, cell, cell));
     sprite.setOrigin(cell / 2.f, cell / 2.f);
-    // Only the length shrinks when raised
+    // Only the length changes when the weapon is raised
     sprite.setScale(ATLAS_UNIT / weaponTexelScale, ATLAS_UNIT / weaponTexelScale * lengthScale);
     sprite.setRotation(rotation);
     sprite.setColor(tint);

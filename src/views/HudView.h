@@ -2,24 +2,20 @@
 #define OGNENNYOSTROV_HUDVIEW_H
 
 #include "models/entities/Character.h"
+#include "models/world/World.h"
 #include <SFML/Graphics.hpp>
-#include <vector>
 
-struct HudData {
-  const Character& player;
-  std::vector<const Character*> revealedEnemies;
-  int alive;
-  int kills;
-  float revealTimer;
-};
+/** Information drawn on the screen during a game */
 
 class HudView {
 public:
-  void draw(sf::RenderWindow& window, const sf::Font& font, const HudData& data) const;
+    void draw(sf::RenderWindow& window, const sf::Font& font, const World& world) const;
 
 private:
-  void drawPlayerStatus(sf::RenderWindow& window, const sf::Font& font, const Character& player) const;
-  void drawOffscreenArrow(sf::RenderWindow& window, sf::Vector2f from, sf::Vector2f target) const;
+    static void drawCounters(sf::RenderWindow& window, const sf::Font& font, const World& world);
+    static void drawRevealInfo(sf::RenderWindow& window, const sf::Font& font, const World& world);
+    static void drawPlayerStatus(sf::RenderWindow& window, const sf::Font& font, const Character& player);
+    static void drawOffscreenArrow(sf::RenderWindow& window, sf::Vector2f from, sf::Vector2f target);
 };
 
 #endif // OGNENNYOSTROV_HUDVIEW_H

@@ -1,19 +1,21 @@
-#ifndef CONFIG_H
-#define CONFIG_H
+#ifndef OGNENNYOSTROV_CONFIG_H
+#define OGNENNYOSTROV_CONFIG_H
+
+/** Constants shared by the whole game, sizes are in pixels and times in seconds */
 
 constexpr auto WINDOW_TITLE = "Ognenny Ostrov";
 
-constexpr int TILE_SIZE = 128;                 // Px
+// The step is smaller than the size so the tiles overlap a bit
+constexpr int TILE_SIZE = 128;
 constexpr int TILE_STEP = TILE_SIZE - 8;
 
-constexpr float CAMERA_VISIBLE_HEIGHT = 900.f; // Camera zoom (Px)
-constexpr float CAMERA_SMOOTHNESS = 8.f;       // Camera smoothness (higher = smoother)
+constexpr float CAMERA_VISIBLE_HEIGHT = 900.f;
+constexpr float CAMERA_SMOOTHNESS = 8.f;   // a higher value follows the player faster
 
-constexpr float PLAYER_DRAW_SIZE = 84.f;       // Px
+constexpr float PLAYER_DRAW_SIZE = 84.f;
 
-// Position reveal (game rules)
-constexpr float REVEAL_DURATION = 3.f;            // a revealed position stays visible to everyone for 3 s (s)
-constexpr float SPOT_COOLDOWN = 10.f;             // after being spotted by a warden, nobody can spot you again for 10 s (s)
-constexpr float PERIODIC_REVEAL_INTERVAL = 60.f;  // every minute, everybody's position is revealed (s)
+constexpr float REVEAL_DURATION = 3.f;
+constexpr float SPOT_COOLDOWN = 10.f;
+constexpr float PERIODIC_REVEAL_INTERVAL = 60.f;
 
-#endif // CONFIG_H
+#endif // OGNENNYOSTROV_CONFIG_H

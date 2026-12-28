@@ -1,16 +1,18 @@
 #ifndef OGNENNYOSTROV_MAPVIEW_H
 #define OGNENNYOSTROV_MAPVIEW_H
 
-    #include "../models/map/MapGenerator.h"
+#include "models/map/Tile.h"
 #include <SFML/Graphics.hpp>
+
+/** Draws the tiles around the camera, below or above the characters */
 
 class MapView {
 public:
     MapView();
-    ~MapView();
 
-    void drawGround(sf::RenderWindow& window, const Map& map) const;  // below the player
-    void drawOverlay(sf::RenderWindow& window, const Map& map) const; // above the player: bushes, then Layer2/3
+    void drawGround(sf::RenderWindow& window, const Map& map) const;
+    void drawOverlay(sf::RenderWindow& window, const Map& map) const;
+
 private:
     enum class Filter { All, RailOnly, NoRail, BushOnly, NoBush };
 
