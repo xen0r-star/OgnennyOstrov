@@ -1,0 +1,124 @@
+#include "models/map/MapGenerator.h"
+#include "models/map/Tiles.h"
+
+#include "models/items/Weapon.h"
+
+#include <algorithm>
+#include <cmath>
+#include <iostream>
+#include <random>
+#include <utility>
+#include <vector>
+
+namespace {
+    constexpr int CHEST_COUNT       = 20; // Nombre de coffres
+    constexpr int CHEST_MIN_SPACING = 5;  // Distance minimum entre deux coffres
+
+    // 0  = au centre, 1 = dans un coin
+    constexpr float CENTER_LIMIT = 0.30f;
+    constexpr float MIDDLE_LIMIT = 0.65f;
+
+    constexpr int CENTER_BIAS_MIN = 40;
+
+    // butin (en %, ordre : commun, rare, épique)
+    constexpr double CENTER_TIERS[3] = { 15.0, 45.0, 40.0 };
+    constexpr double MIDDLE_TIERS[3] = { 45.0, 45.0, 10.0 };
+    constexpr double BORDER_TIERS[3] = { 80.0, 18.0,  2.0 };
+
+    bool sameTex(const GameMap::Texture& a, const GameMap::Texture& b) {
+        return a.col == b.col && a.row == b.row;
+    }
+}
+
+void MapGenerator::addChests(Map& map, std::mt19937& rng, const Rect& playZone) {
+
+    std::vector<std::pair<int ,int >> freeCells ;
+
+    for (int y = playZone.y; y < playZone.y + playZone.h; y++) {
+        for (int x = playZone.x; x < playZone.x + playZone.w; x++) {
+            bool ok = true;
+
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (!isTileEmpty(map, x +dx, y +dy , GameMap::ZIndex::Layer2)) {
+                        ok = false ;
+                    }
+                }
+            }
+
+            // rien sur layer 3
+            if (!isTileEmpty(map , x ,y , GameMap::ZIndex::Layer3)) ok = false ;
+
+
+            // Pas de buisson ni de feu de camp
+            for (const GameMap::Tile& tile : map.cells[y][x].layers) {
+                if (sameTex(tile.texture, Tiles::PROP_BUSH.texture))     ok = false;
+                if (sameTex(tile.texture, Tiles::PROP_CAMPFIRE.texture)) ok = false;
+            }
+
+            if (ok) freeCells.emplace_back(x, y);
+
+        }
+    }
+
+    std::shuffle(freeCells.begin(), freeCells.end(), rng);
+
+    // 3. Distance du centre
+
+    const float centerX = playZone.x + playZone.w / 2.f;
+    const float centerY = playZone.y + playZone.h / 2.f;
+
+
+    const float halfW   = playZone.w / 2.f;
+    const float halfH   = playZone.h / 2.f;
+    const float maxDist = std::sqrt(halfW * halfW + halfH * halfH);
+
+    std::uniform_int_distribution<int> percent(0, 99);
+
+    std::uniform_int_distribution<int> angle(0, 3);   // 0, 1, 2 ou 3 quarts de tour
+
+    int placed = 0;
+
+    for (const std::pair<int, int>& cell : freeCells) {
+        if (placed >= CHEST_COUNT) break;
+
+        const int x = cell.first;
+        const int y = cell.second;
+
+        bool tooClose = false;
+        for (const GameMap::Chest& chest : map.chests) {
+            const int dx = chest.x - x;
+            const int dy = chest.y - y;
+            if (dx * dx + dy * dy < CHEST_MIN_SPACING * CHEST_MIN_SPACING) tooClose = true;
+        }
+        if (tooClose) continue;
+
+        // d : 0 = pile au centre, 1 = dans un coin
+        const float distX = (x + 0.5f) - centerX;
+        const float distY = (y + 0.5f) - centerY;
+        const float d     = std::sqrt(distX * distX + distY * distY) / maxDist;
+
+        const int keepChance = CENTER_BIAS_MIN + static_cast<int>((100 - CENTER_BIAS_MIN) * (1.f - d));
+        if (percent(rng) >= keepChance) continue;
+
+        // Quelle zone ? quelles chances pour chaque palier
+        const double* tierChances = BORDER_TIERS;
+        if (d < MIDDLE_LIMIT) tierChances = MIDDLE_TIERS;
+        if (d < CENTER_LIMIT) tierChances = CENTER_TIERS;
+
+        // 0 = commun, 1 = rare, 2 = épique
+        std::discrete_distribution<int> tierPick(tierChances, tierChances + 3);
+        const int tier = tierPick(rng);
+
+        std::uniform_int_distribution<int> weaponPick(0, Weapons::WEAPONS_PER_TIER - 1);
+        const int weapon = Weapons::TIER_WEAPONS[tier][weaponPick(rng)];
+
+        // Pose du coffre
+        GameMap::Tile chestTile = Tiles::OBJECT_CLOSED_CHEST;
+        chestTile.modifier.rotation = 90 * angle(rng);           // 0, 90, 180 ou 270 degrés
+        addTile(map, x, y, chestTile, GameMap::ZIndex::Layer2);
+        map.chests.push_back({x, y, weapon, tier, false});
+        ++placed;
+    }
+
+}
