@@ -1,130 +1,88 @@
-#ifndef GAME_H
-#define GAME_H
+#ifndef OGNENNYOSTROV_GAME_H
+#define OGNENNYOSTROV_GAME_H
 
-#include "Settings.h"
-#include "core/Config.h"
-
-#include <SFML/Graphics.hpp>
-
-#include "views/MapView.h"
+#include "controllers/client/InputDevice.h"
+#include "controllers/client/MenuController.h"
+#include "controllers/client/OptionsController.h"
+#include "controllers/client/PauseController.h"
+#include "controllers/client/PlayerController.h"
+#include "core/Settings.h"
+#include "models/world/World.h"
+#include "views/Camera.h"
+#include "views/HudView.h"
+#include "views/WorldView.h"
+#include "views/menu/EndView.h"
 #include "views/menu/MenuView.h"
 #include "views/menu/OptionsView.h"
 #include "views/menu/PauseView.h"
-#include "views/PrisonerView.h"
-#include "views/CombatView.h"
-#include "views/FogView.h"
-#include "views/HudView.h"
+#include <SFML/Graphics.hpp>
 
-#include "controllers/client/PlayerController.h"
-#include "models/entities/Bot.h"
-#include "models/entities/Player.h"
-#include "models/entities/Character.h"
-#include "models/entities/Guardian.h"
-#include "models/weapons/Combat.h"
-
-#include <vector>
+/** Main loop of the client, links the models, the views and the controllers */
 
 enum class GameState {
     Menu,
     Options,
     Playing,
-    Paused ,
-    Victory ,
+    Paused,
+    Victory,
     Defeat
-};
-
-// An opponent = another prisoner played by the computer:
-// his brain and body (Bot), his drawing (PrisonerView), what his gun fires (Combat) and his skin in player.png
-struct Opponent {
-    Bot bot;
-    PrisonerView view;
-    Combat combat;
-    int skin = 0;
-};
-
-// Somebody who fights: the player or an opponent (his body, and what his weapon fires)
-struct Fighter {
-    Character* body;
-    Combat* combat;
-    Opponent* opponent;   // nullptr for the player
-};
-
-// A warden of the prison: he walks along the paths and reveals the prisoners he sees
-struct WardenUnit {
-    Guardian warden;
-    PrisonerView view;
 };
 
 class Game {
 public:
     Game();
-    ~Game();
 
     void run();
+
 private:
+    void loadIcon();
+    void loadCursors();
+    void loadFont();
+
     void processEvents();
-    void update(sf::Time deltaTime);
+    void handleMenuEvent(const sf::Event& event);
+    void handlePlayingEvent(const sf::Event& event);
+    void handlePauseEvent(const sf::Event& event);
+    void handleEndEvent(const sf::Event& event);
+
+    void update(sf::Time dt);
+    void updateWorld(sf::Time dt);
+
     void render();
     void drawWorld();
-    void drawHud();
-    void drawVictory();
-    void drawDefeat();
-    void drawOpponentHealth(const Opponent& opponent);
+    void updateCursor();
 
     void startGame();
-    void resetScreenView();
     void openPause();
-
-    void updateCamera();
-    void followPlayer(sf::Time dt, bool snap);
-    void tryOpenDoor();
-    void spawnOpponents(int seed);
-    void spawnWardens(int seed);
-    void updateWardens(sf::Time deltaTime);
-    void drawVisionCone(const Guardian& warden);
-    void drawRevealMarker(const Character& target);
-    void updateOpponents(sf::Time deltaTime);
-    std::vector<Fighter> fighters();
-    const Character& chooseTarget(const Opponent& self, const std::vector<Fighter>& everybody) const;
-    bool smokeBetween(sf::Vector2f from, sf::Vector2f to, const std::vector<Fighter>& everybody) const;
-    void hurt(const Fighter& victim, float damage, const Fighter& attacker);
-    void updateBotGoals();
-    bool openChestNear(Character& who);
+    void leaveOptions();
+    void endGame(GameState endState);
+    void resetScreenView();
 
     sf::RenderWindow window;
-    sf::View camera;
-    sf::Vector2f cameraCenter{0.f, 0.f};
-    GameState state = GameState::Menu;
-
-    // Menu data
     sf::Font font;
-    Settings settings;
-    MenuView menu;
-    OptionsView options;
-    PauseView pause;
-    bool optionsFromPause = false;
-    bool usingPad = false;
-
     sf::Cursor arrowCursor;
     sf::Cursor handCursor;
     bool handCursorShown = false;
 
-    // Game data
-    Map map;
-    MapView mapView;
+    GameState state = GameState::Menu;
+    Settings settings;
+    bool optionsFromPause = false;
 
-    Player prisoner{{0.f, 0.f}};
-    PrisonerView prisonerView;
-    Combat combat;
-    CombatView combatView;
-    FogView fogView;
+    World world;
+
+    Camera camera;
+    WorldView worldView;
     HudView hudView;
-    PlayerController playerController;
+    MenuView menuView;
+    OptionsView optionsView;
+    PauseView pauseView;
+    EndView endView;
 
-    std::vector<Opponent> opponents;
-    std::vector<WardenUnit> wardens;
-    int kills = 0;   // opponents eliminated by the player in this game
-    float periodicRevealTimer = PERIODIC_REVEAL_INTERVAL;   // time before everybody's position is revealed
+    InputDevice inputDevice;
+    PlayerController playerController;
+    MenuController menuController;
+    OptionsController optionsController;
+    PauseController pauseController;
 };
 
-#endif // GAME_H
+#endif // OGNENNYOSTROV_GAME_H

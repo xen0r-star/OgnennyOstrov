@@ -1,17 +1,20 @@
 #include "models/map/MapGenerator.h"
+
 #include "models/map/Tiles.h"
 #include <algorithm>
 #include <random>
 #include <vector>
 
+/** Builds one closed loop of rails */
+
 namespace {
-    constexpr int WIDTH_MIN = 10;  // Min distance between two parallel rails
-    constexpr int WIDTH_MAX = 20;  // Max distance between two parallel rails
-    constexpr int MARGIN    = 4;   // Margin between the map border
-    constexpr int COVERAGE  = 80;  // Percentage of nodes in use
+    constexpr int WIDTH_MIN = 10;
+    constexpr int WIDTH_MAX = 20;
+    constexpr int MARGIN    = 4;
+    constexpr int COVERAGE  = 80;   // percent of the nodes that are used
 }
 
-void MapGenerator::addRailPaths(Map &map, std::mt19937 &rng, const Rect &playZone) {
+void MapGenerator::addRailPaths(Map& map, std::mt19937& rng, const Rect& playZone) {
     enum Direction {
         UP = 1,
         RIGHT = 2,
@@ -21,14 +24,11 @@ void MapGenerator::addRailPaths(Map &map, std::mt19937 &rng, const Rect &playZon
 
     std::uniform_int_distribution widthDist(WIDTH_MIN, WIDTH_MAX);
 
-    // ---------- 1. Grid Line Positions ----------
-    // pos[0] = x positions, pos[1] = y positions
-    // Each column and row is assigned a random variable width.
+    // Random widths until the zone is full, pos 0 is for x and pos 1 for y
     std::vector<int> pos[2];
     int size[2] = { playZone.w - 1 - 2 * MARGIN, playZone.h - 1 - 2 * MARGIN };
 
     for (int axis = 0; axis < 2; ++axis) {
-        // a) Randomly generate widths until the play zone is filled
         std::vector<int> widths;
         int total = 0;
         while (true) {
@@ -38,20 +38,19 @@ void MapGenerator::addRailPaths(Map &map, std::mt19937 &rng, const Rect &playZon
             widths.push_back(width);
         }
 
-        // b) Ensure an odd number of segments (Node - Link - Node - ... - Node pattern)
+        // An odd count is needed, links and nodes come one after the other
         if (widths.size() % 2 == 0 && !widths.empty()) {
             total -= widths.back();
             widths.pop_back();
         }
-        if (widths.size() < 3) return; // Zone is too small to build grid
+        if (widths.size() < 3) return;
 
-        // c) Evenly distribute remaining leftover space across all segments (1 tile at a time)
+        // The space left is shared between the widths
         int leftover = size[axis] - total;
         for (int i = 0; i < leftover; ++i) {
             widths[i % widths.size()] += 1;
         }
 
-        // d) Convert segment widths into absolute positions
         int sum = 0;
         pos[axis].push_back(0);
         for (int width : widths) {
@@ -60,27 +59,23 @@ void MapGenerator::addRailPaths(Map &map, std::mt19937 &rng, const Rect &playZon
         }
     }
 
-    int gw = static_cast<int>(pos[0].size()) - 1; // Number of grid columns
-    int gh = static_cast<int>(pos[1].size()) - 1; // Number of grid rows
-    int nw = (gw + 1) / 2;                        // Number of horizontal node points
-    int nh = (gh + 1) / 2;                        // Number of vertical node points
+    int gw = static_cast<int>(pos[0].size()) - 1;
+    int gh = static_cast<int>(pos[1].size()) - 1;
+    int nw = (gw + 1) / 2;
+    int nh = (gh + 1) / 2;
 
     int ox = playZone.x + MARGIN;
     int oy = playZone.y + MARGIN;
 
-    // ---------- 2. Partial Spanning Tree (Randomized Depth-First Search / Maze Generation Algorithm) ----------
-    // solid[] marks grid tiles that form part of the path structure (1 = occupied).
-    // An outer margin of 1 empty cell padding allows reading neighbor bounds safely.
+    // Random tree built with a depth first search, like a maze
     int pw = gw + 2;
     std::vector<int> solid(pw * (gh + 2), 0);
     std::vector<int> visited(nw * nh, 0);
     std::vector<int> stackI, stackJ;
 
-    // Target node count: stop traversal early based on COVERAGE percentage to leave empty pockets
     int target = std::max(2, nw * nh * COVERAGE / 100);
     int visitedCount = 1;
 
-    // Pick a random starting node (rail tracks spawn randomly, unlike guard paths starting at corners)
     std::uniform_int_distribution<int> startI(0, nw - 1);
     std::uniform_int_distribution<int> startJ(0, nh - 1);
     int si = startI(rng);
@@ -91,19 +86,17 @@ void MapGenerator::addRailPaths(Map &map, std::mt19937 &rng, const Rect &playZon
     stackI.push_back(si);
     stackJ.push_back(sj);
 
-    // Iterative randomized Depth-First Search (DFS) algorithm with early termination
     while (!stackI.empty() && visitedCount < target) {
         int i = stackI.back();
         int j = stackJ.back();
 
-        // List unvisited neighboring nodes for current position
         int candI[4], candJ[4];
         int count = 0;
         for (int k = 0; k < 4; ++k) {
-            constexpr int dj[4] = {0, 0, 1, -1};
-            constexpr int di[4] = {1, -1, 0, 0};
-            int ni = i + di[k];
-            int nj = j + dj[k];
+            constexpr int DJ[4] = {0, 0, 1, -1};
+            constexpr int DI[4] = {1, -1, 0, 0};
+            int ni = i + DI[k];
+            int nj = j + DJ[k];
 
             if (ni >= 0 && nj >= 0 && ni < nw && nj < nh && visited[nj * nw + ni] == 0) {
                 candI[count] = ni;
@@ -112,7 +105,6 @@ void MapGenerator::addRailPaths(Map &map, std::mt19937 &rng, const Rect &playZon
             }
         }
 
-        // Dead end: backtrack to previous node
         if (count == 0) {
             stackI.pop_back();
             stackJ.pop_back();
@@ -124,21 +116,19 @@ void MapGenerator::addRailPaths(Map &map, std::mt19937 &rng, const Rect &playZon
         int ni = candI[c];
         int nj = candJ[c];
 
-        // Node (i, j) maps to tile (2i + 1, 2j + 1) in solid[]; connection link is placed between nodes
+        // Nodes are on odd tiles and the link is between two nodes
         visited[nj * nw + ni] = 1;
         ++visitedCount;
-        solid[(2 * nj + 1) * pw + (2 * ni + 1)] = 1;   // Target node
-        solid[(j + nj + 1) * pw + (i + ni + 1)] = 1;   // Connection link
+        solid[(2 * nj + 1) * pw + (2 * ni + 1)] = 1;
+        solid[(j + nj + 1) * pw + (i + ni + 1)] = 1;
         stackI.push_back(ni);
         stackJ.push_back(nj);
     }
 
-    // ---------- 3. Boundary Loop Construction (Wall Follower Algorithm) ----------
-    // Map each cell corner to the next clockwise corner along the path perimeter
+    // Walks around the tree, each corner points to the next one
     int vw = gw + 1;
-    std::vector<int> nextCorner(vw * (gh + 1), -1); // -1 = no corner boundary originates here
+    std::vector<int> nextCorner(vw * (gh + 1), -1);
 
-    // Trace around solid nodes to construct a continuous boundary loop
     for (int cy = 0; cy < gh; ++cy) {
         for (int cx = 0; cx < gw; ++cx) {
             if (solid[(cy + 1) * pw + (cx + 1)] == 0) continue;
@@ -157,27 +147,27 @@ void MapGenerator::addRailPaths(Map &map, std::mt19937 &rng, const Rect &playZon
 
     int start = -1;
     for (int v = 0; v < static_cast<int>(nextCorner.size()); ++v) {
-        if (nextCorner[v] >= 0) { start = v; break; }
+        if (nextCorner[v] >= 0) {
+            start = v;
+            break;
+        }
     }
     if (start < 0) return;
 
-    // ---------- 4. Ordered Boundary Loop Tile Traversal ----------
+    // Tiles of the loop in order
     std::vector<int> cellsX, cellsY;
     int v = start;
     do {
         int nv = nextCorner[v];
 
-        // Retrieve tile-space start and end corner coordinates
         int sx = ox + pos[0][v % vw];
         int sy = oy + pos[1][v / vw];
         int ex = ox + pos[0][nv % vw];
         int ey = oy + pos[1][nv / vw];
 
-        // Step direction vectors (-1, 0, or 1 on each axis)
         int dx = (ex > sx) - (ex < sx);
         int dy = (ey > sy) - (ey < sy);
 
-        // Step along segment toward next corner (endpoint is appended by subsequent segment)
         while (sx != ex || sy != ey) {
             cellsX.push_back(sx);
             cellsY.push_back(sy);
@@ -187,8 +177,7 @@ void MapGenerator::addRailPaths(Map &map, std::mt19937 &rng, const Rect &playZon
         v = nv;
     } while (v != start);
 
-    // ---------- 5. Tile Placement & Bitmask Rotation Calculation ----------
-    // Modulo wrapping (% n) closes the loop: the neighbor after the last tile is the first tile
+    // The two neighbors give the shape and the rotation of each tile
     int n = static_cast<int>(cellsX.size());
     for (int i = 0; i < n; ++i) {
         int cx = cellsX[i];
@@ -197,7 +186,6 @@ void MapGenerator::addRailPaths(Map &map, std::mt19937 &rng, const Rect &playZon
         int neighX[2] = { cellsX[(i + n - 1) % n], cellsX[(i + 1) % n] };
         int neighY[2] = { cellsY[(i + n - 1) % n], cellsY[(i + 1) % n] };
 
-        // Bitmask calculation: identify rail outflow directions from current tile
         int mask = 0;
         for (int k = 0; k < 2; ++k) {
             if (neighX[k] > cx)      mask |= RIGHT;
@@ -206,7 +194,6 @@ void MapGenerator::addRailPaths(Map &map, std::mt19937 &rng, const Rect &playZon
             else                     mask |= UP;
         }
 
-        // Apply corresponding rail tile texture and rotation modifier based on mask
         GameMap::Tile tile;
         switch (mask) {
             case UP | DOWN:    tile = Tiles::RAIL_STRAIGHT; tile.modifier.rotation = 0;   break;
@@ -217,6 +204,6 @@ void MapGenerator::addRailPaths(Map &map, std::mt19937 &rng, const Rect &playZon
             case RIGHT | UP:   tile = Tiles::RAIL_CURVE;    tile.modifier.rotation = 270; break;
             default: continue;
         }
-        addTile(map, cx, cy, tile, GameMap::ZIndex::Layer2);
+        addTile(map, cx, cy, tile, GameMap::ZIndex::LAYER_2);
     }
 }

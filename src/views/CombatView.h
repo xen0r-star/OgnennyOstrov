@@ -8,18 +8,24 @@
 #include <SFML/Graphics/RenderWindow.hpp>
 #include <SFML/Graphics/Texture.hpp>
 
+/** Draws the projectiles and the effects of a Combat */
+
 class CombatView {
 public:
     CombatView();
 
     void update(sf::Time dt);
-    void drawGround(sf::RenderWindow& window, const Combat& combat, const sf::Texture& weaponTexture, float texelScale) const;   // below the player
-    void drawAir(sf::RenderWindow& window, const Combat& combat, const sf::Texture& weaponTexture, float texelScale) const;      // above the player
+
+    // Below the characters
+    void drawGround(sf::RenderWindow& window, const Combat& combat, const sf::Texture& weaponTexture, float texelScale) const;
+
+    // Above the characters
+    void drawAir(sf::RenderWindow& window, const Combat& combat, const sf::Texture& weaponTexture, float texelScale) const;
 
 private:
     float time = 0.f;
     mutable sf::CircleShape circle;   // reused for every disc
-    mutable sf::RectangleShape box;   // reused for every rectangle / line
+    mutable sf::RectangleShape box;   // reused for every rectangle and line
 
     static float hash01(unsigned seed, unsigned index);
     static float clamp01(float v);

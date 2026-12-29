@@ -1,13 +1,17 @@
-#include "Settings.h"
+#include "core/Settings.h"
 
 #include <SFML/Audio.hpp>
 #include <algorithm>
 
 void Settings::changeBrightness(const int delta) {
-    brightness = std::min(100, std::max(20, brightness + delta));
+    brightness = std::clamp(brightness + delta, 20, 100);
 }
 
 void Settings::changeVolume(const int delta) {
-    volume = std::min(100, std::max(0, volume + delta));
-    sf::Listener::setGlobalVolume(static_cast<float>(volume)); // affects every SFML sound and music
+    volume = std::clamp(volume + delta, 0, 100);
+    sf::Listener::setGlobalVolume(static_cast<float>(volume));
+}
+
+void Settings::changeCharacter(const int step) {
+    character = (character + CHARACTER_COUNT + step) % CHARACTER_COUNT;
 }

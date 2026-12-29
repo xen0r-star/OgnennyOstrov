@@ -1,23 +1,25 @@
 #include "models/map/MapGenerator.h"
+
 #include "models/map/Tiles.h"
 #include <algorithm>
 #include <cmath>
-#include <iostream>
 #include <random>
 #include <vector>
 
+/** Campfires, trees, bushes and grass tufts on the free grass */
+
 namespace {
-    constexpr double TREE_PERCENT = 1.5;  // Probability of tree placement (rare)
-    constexpr double BUSH_PERCENT = 5.0;  // Probability of bush placement (frequent)
-    constexpr double TUFT_PERCENT = 12.0; // Probability of tuft placement (very frequent)
+    constexpr double TREE_PERCENT = 1.5;
+    constexpr double BUSH_PERCENT = 5.0;
+    constexpr double TUFT_PERCENT = 12.0;
 
-    constexpr int CAMPFIRE_MIN       = 1;   // Min number of campfires
-    constexpr int CAMPFIRE_MAX       = 3;   // Max number of campfires
-    constexpr int CAMPFIRE_CLEARANCE = 2;   // Required radius of empty cells around
-    constexpr int CAMPFIRE_MIN_DIST  = 12;  // Min distance (in squares) between two campfires
-    constexpr int CAMPFIRE_TRIES     = 500; // Number of campfire positioning tests
+    constexpr int CAMPFIRE_MIN       = 1;
+    constexpr int CAMPFIRE_MAX       = 3;
+    constexpr int CAMPFIRE_CLEARANCE = 2;
+    constexpr int CAMPFIRE_MIN_DIST  = 12;   // in tiles
+    constexpr int CAMPFIRE_TRIES     = 500;
 
-    constexpr int BIG_CLEARANCE = 1; // Required radius of empty cells around a tree
+    constexpr int BIG_CLEARANCE = 1;
 
     struct Style {
         GameMap::Tile tile;
@@ -25,7 +27,7 @@ namespace {
         float scaleMin = 1.f;
         float scaleMax = 1.f;
         bool big = false;
-        int layer = GameMap::ZIndex::Layer1;
+        int layer = GameMap::ZIndex::LAYER_1;
     };
 
     constexpr Style CAMPFIRE {
@@ -34,7 +36,7 @@ namespace {
         .scaleMin = 0.9f,
         .scaleMax = 1.1f,
         .big = true,
-        .layer = GameMap::ZIndex::Layer1
+        .layer = GameMap::ZIndex::LAYER_1
     };
 
     constexpr Style TREE {
@@ -43,7 +45,7 @@ namespace {
         .scaleMin = 1.5f,
         .scaleMax = 2.0f,
         .big = true,
-        .layer = GameMap::ZIndex::Layer2
+        .layer = GameMap::ZIndex::LAYER_2
     };
 
     constexpr Style BUSH {
@@ -52,7 +54,7 @@ namespace {
         .scaleMin = 0.8f,
         .scaleMax = 1.3f,
         .big = false,
-        .layer = GameMap::ZIndex::Layer1
+        .layer = GameMap::ZIndex::LAYER_1
     };
 
     constexpr Style TUFT {
@@ -61,12 +63,11 @@ namespace {
         .scaleMin = 0.7f,
         .scaleMax = 1.2f,
         .big = false,
-        .layer = GameMap::ZIndex::Layer1
+        .layer = GameMap::ZIndex::LAYER_1
     };
 }
 
 void MapGenerator::addDecorations(Map& map, std::mt19937& rng, const Rect& playZone) {
-    // ---------- 1. Lambda function ----------
     const int W = playZone.w;
     const int H = playZone.h;
     auto idx = [&](const int x, const int y) { return (y - playZone.y) * W + (x - playZone.x); };
@@ -76,24 +77,19 @@ void MapGenerator::addDecorations(Map& map, std::mt19937& rng, const Rect& playZ
 
     auto isGrass = [&](const int x, const int y) {
         for (const GameMap::Tile& t : map.cells[y][x].layers) {
-            if (t.zIndex == GameMap::ZIndex::Layer0 &&
-                t.texture.col == Tiles::GROUND_GRASS.texture.col &&
-                t.texture.row == Tiles::GROUND_GRASS.texture.row) {
-                return true;
-            }
+            if (t.zIndex == GameMap::ZIndex::LAYER_0 && sameTexture(t.texture, Tiles::GROUND_GRASS.texture)) return true;
         }
         return false;
     };
 
     auto isEmpty = [&](const int x, const int y) {
-        return isTileEmpty(map, x, y, GameMap::ZIndex::Layer1) &&
-               isTileEmpty(map, x, y, GameMap::ZIndex::Layer2) &&
-               isTileEmpty(map, x, y, GameMap::ZIndex::Layer3);
+        return isTileEmpty(map, x, y, GameMap::ZIndex::LAYER_1) &&
+               isTileEmpty(map, x, y, GameMap::ZIndex::LAYER_2) &&
+               isTileEmpty(map, x, y, GameMap::ZIndex::LAYER_3);
     };
 
-    std::vector<char> big(W * H, 0); // List of big elements (trees, campfires)
+    std::vector<char> big(W * H, 0);   // trees and campfires already placed
 
-    // Check if there is sufficient space for a big element
     auto roomForBig = [&](const int x, const int y, const int radius) {
         for (int dy = -radius; dy <= radius; ++dy) {
             for (int dx = -radius; dx <= radius; ++dx) {
@@ -111,7 +107,6 @@ void MapGenerator::addDecorations(Map& map, std::mt19937& rng, const Rect& playZ
     std::uniform_real_distribution unit(-1.f, 1.f);
     std::uniform_real_distribution unit01(0.f, 1.f);
 
-    // Add a tile with a random rotation, offset and size
     auto place = [&](const Style& style, const int x, const int y) {
         GameMap::Tile tile = style.tile;
         tile.modifier.rotation = angle(rng) * 90;
@@ -124,8 +119,7 @@ void MapGenerator::addDecorations(Map& map, std::mt19937& rng, const Rect& playZ
 
     int campfireCount = 0;
 
-
-    // ---------- 2. Campfires ----------
+    // Campfires
     std::uniform_int_distribution wantedDist(CAMPFIRE_MIN, CAMPFIRE_MAX);
     std::uniform_int_distribution randX(playZone.x, playZone.x + W - 1);
     std::uniform_int_distribution randY(playZone.y, playZone.y + H - 1);
@@ -152,7 +146,7 @@ void MapGenerator::addDecorations(Map& map, std::mt19937& rng, const Rect& playZ
         ++campfireCount;
     }
 
-    // ---------- 3. Trees, bushes and tufts ----------
+    // Trees, bushes and tufts
     for (int y = playZone.y; y < playZone.y + H; ++y) {
         for (int x = playZone.x; x < playZone.x + W; ++x) {
             if (!isGrass(x, y) || !isEmpty(x, y)) continue;

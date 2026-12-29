@@ -1,39 +1,37 @@
-#ifndef OGNENNYOSTROV_WARDEN_H
-#define OGNENNYOSTROV_WARDEN_H
+#ifndef OGNENNYOSTROV_GUARDIAN_H
+#define OGNENNYOSTROV_GUARDIAN_H
 
+#include "models/entities/Character.h"
+#include "models/map/Tile.h"
 #include <SFML/System/Time.hpp>
 #include <SFML/System/Vector2.hpp>
 #include <random>
 
-#include "models/entities/Character.h"
-#include "models/map/Tile.h"
+/** Prison guard who walks on the paths and reveals the prisoners he sees, he never shoots */
 
-// Un gardien : il fait sa ronde sur les chemins de la carte et regarde devant lui.
-// Il ne tire pas. S'il voit un prisonnier, il révèle sa position à tout le monde (voir Game).
 class Guardian : public Character {
 public:
-    static constexpr float VIEW_RANGE = 500.f;   // distance de vue (px)
-    static constexpr float VIEW_ANGLE = 80.f;    // largeur du cône de vision (degrés)
+    static constexpr float VIEW_RANGE = 500.f;
+    static constexpr float VIEW_ANGLE = 80.f;   // degrees
 
     Guardian(sf::Vector2i startCell, unsigned int seed);
 
     void update(sf::Time dt, const Map& map) override;
+
     [[nodiscard]] bool detectPrisoner(const Character& target, const Map& map) const;
     [[nodiscard]] bool looksAt(sf::Vector2f point, float range, const Map& map) const;
+    [[nodiscard]] sf::Vector2f getFacing() const { return facing; }
 
     static bool isPathCell(const Map& map, int x, int y);
-
-    [[nodiscard]] sf::Vector2f getFacing() const { return facing; }
 
 private:
     void chooseNextCell(const Map& map);
 
     std::mt19937 rng;
-
-    sf::Vector2i cell;           // case vers laquelle il marche
-    sf::Vector2i previousCell;   // case d'où il vient (il évite de faire demi-tour)
+    sf::Vector2i cell;
+    sf::Vector2i previousCell;
     sf::Vector2f facing{0.f, 1.f};
-    float time = 0.f;            // sert à balayer le regard de gauche à droite
+    float time = 0.f;
 };
 
-#endif // OGNENNYOSTROV_WARDEN_H
+#endif // OGNENNYOSTROV_GUARDIAN_H

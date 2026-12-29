@@ -1,10 +1,13 @@
 #ifndef OGNENNYOSTROV_TILE_H
 #define OGNENNYOSTROV_TILE_H
 
-#include <vector>
 #include "models/map/Hitbox.h"
+#include <vector>
+
+/** Data of the map, filled by MapGenerator */
 
 namespace GameMap {
+    // Position of a tile in map.png
     struct Texture {
         int col = 0;
         int row = 0;
@@ -15,28 +18,30 @@ namespace GameMap {
         }
     };
 
+    bool sameTexture(const Texture& a, const Texture& b);
+
     namespace ZIndex {
-        inline constexpr int Layer0 = 0;
-        inline constexpr int Layer1 = 10;
-        inline constexpr int Layer2 = 20;
-        inline constexpr int Layer3 = 30;
+        inline constexpr int LAYER_0 = 0;
+        inline constexpr int LAYER_1 = 10;
+        inline constexpr int LAYER_2 = 20;
+        inline constexpr int LAYER_3 = 30;
     }
 
     struct Modifier {
         float offsetX = 0.f;
         float offsetY = 0.f;
         float scale   = 1.f;
-        int rotation  = 0;
+        int rotation  = 0;   // degrees
     };
 
     struct Tile {
         Texture texture = Texture();
-        int zIndex = ZIndex::Layer0;
+        int zIndex = ZIndex::LAYER_0;
         Modifier modifier;
 
         explicit constexpr Tile(
             const Texture texture = Texture(),
-            const int zIndex = ZIndex::Layer0,
+            const int zIndex = ZIndex::LAYER_0,
             const Modifier modifier = Modifier()
         ) {
             this->texture = texture;
@@ -45,6 +50,7 @@ namespace GameMap {
         }
     };
 
+    // Circle where a character is hidden, like a bush
     struct HideZone {
         float x = 0.f;
         float y = 0.f;
@@ -64,10 +70,9 @@ namespace GameMap {
     struct Chest {
         int x = 0;
         int y = 0;
-        int weapon = -1 ;
-        int tier = 0 ; // palier 0 = commun , 1 = rare , 2 epique
+        int weapon = -1;   // index in the list of all weapons
+        int tier = 0;   // 0 is common, 1 is rare, 2 is epic
         bool opened = false;
-        void open() { opened = true; }
     };
 
     struct SpawnPoint {
@@ -89,10 +94,10 @@ struct Map {
     int height = 0;
     int width = 0;
 
-    std::vector<std::vector<MapCell>> cells = std::vector<std::vector<MapCell>>();
-    std::vector<GameMap::HouseInfo> houses = std::vector<GameMap::HouseInfo>();
-    std::vector<GameMap::Chest> chests = std::vector<GameMap::Chest>();
-    std::vector<GameMap::SpawnPoint> spawns = std::vector<GameMap::SpawnPoint>();
+    std::vector<std::vector<MapCell>> cells;
+    std::vector<GameMap::HouseInfo> houses;
+    std::vector<GameMap::Chest> chests;
+    std::vector<GameMap::SpawnPoint> spawns;
 };
 
 #endif // OGNENNYOSTROV_TILE_H

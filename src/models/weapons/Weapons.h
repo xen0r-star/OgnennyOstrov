@@ -1,6 +1,10 @@
 #ifndef OGNENNYOSTROV_WEAPONS_H
 #define OGNENNYOSTROV_WEAPONS_H
+
 #include <array>
+#include <cstddef>
+
+/** Every weapon of the game with its stats */
 
 namespace Weapons {
     enum class WeaponKind {
@@ -10,47 +14,48 @@ namespace Weapons {
         Placed
     };
 
-    // Comment l'arme attaque (animation + ce qui est cree dans Combat)
     enum class AttackStyle {
         None,
-        Swing,      // corps a corps : grand coup en arc (batte, machette...)
-        Stab,       // corps a corps : coup d'estoc (couteaux)
-        Saw,        // corps a corps : continu (tronconneuse)
-        Bullet,     // une balle rapide
-        Pellets,    // plusieurs plombs (fusils a pompe)
-        Flame,      // jet de flammes
-        Rocket,     // roquette qui accelere, explose a l'impact
-        Grenade,    // grenade de lance-grenades, explose a l'impact ou en fin de course
-        Taser,      // court eclair electrique
-        Molotov,    // lancee, du feu la ou elle tombe
-        Dynamite,   // lancee, explose apres `fuse` secondes
-        Smoke,      // lancee, nuage de fumee la ou elle tombe
-        C4,         // posee, explose quand on appuie une 2e fois
-        Mine        // posee, explose quand on marche dessus (armee apres `fuse` secondes)
+        Swing,
+        Stab,
+        Saw,
+        Bullet,
+        Pellets,
+        Flame,
+        Rocket,
+        Grenade,
+        Taser,
+        Molotov,
+        Dynamite,
+        Smoke,
+        C4,      // a second press makes it explode
+        Mine     // explodes when somebody walks on it
     };
 
+    // Speeds and distances are in pixels, times in seconds, angles in degrees
     struct Weapon {
-        const char* name;
-        WeaponKind  kind;
-        float       damage;
-        float       fireRate;      // coups (ou tirs) par seconde
-        float       range;         // portée en px
-        int         magazine;      // 0 = illimité (corps à corps)
-        float       reloadTime;    // secondes
-        bool        automatic;     // maintenir pour continuer à tirer / frapper
-        AttackStyle style;
-        float       speed;         // vitesse du projectile (px/s) ; lancer : vitesse du lancer
-        float       spread;        // dispersion : +/- degres
-        int         pellets;       // nombre de projectiles par tir (plombs)
-        float       blast;         // rayon de l'explosion / du feu / de la fumee (px)
-        float       fuse;          // dynamite : delai avant explosion ; mine : delai avant d'etre armee (s)
-        float       arc;           // corps a corps : angle du coup (degres)
+        const char* name = "";
+        WeaponKind  kind = WeaponKind::Melee;
+        float       damage = 0.f;
+        float       fireRate = 1.f;    // attacks per second
+        float       range = 0.f;
+        int         magazine = 0;      // 0 for unlimited
+        float       reloadTime = 0.f;
+        bool        automatic = false;
+        AttackStyle style = AttackStyle::None;
+        float       speed = 0.f;
+        float       spread = 0.f;
+        int         pellets = 1;
+        float       blast = 0.f;       // radius of the explosion, fire or smoke
+        float       fuse = 0.f;        // delay before a dynamite explodes or a mine is armed
+        float       arc = 0.f;
 
-        explicit constexpr Weapon(const char* name_ = "", const WeaponKind kind_ = WeaponKind::Melee)
-            : name(name_), kind(kind_), damage(0.f), fireRate(1.f), range(0.f),
-              magazine(0), reloadTime(0.f), automatic(false),
-              style(AttackStyle::None), speed(0.f), spread(0.f), pellets(1), blast(0.f), fuse(0.f), arc(0.f) {}
+        explicit constexpr Weapon(const char* name = "", const WeaponKind kind = WeaponKind::Melee) {
+            this->name = name;
+            this->kind = kind;
+        }
 
+        // Each method returns a changed copy, so a weapon can be described in one constexpr line
         [[nodiscard]] constexpr Weapon Damage(const float v)   const { Weapon w = *this; w.damage     = v;    return w; }
         [[nodiscard]] constexpr Weapon FireRate(const float v) const { Weapon w = *this; w.fireRate   = v;    return w; }
         [[nodiscard]] constexpr Weapon Range(const float v)    const { Weapon w = *this; w.range      = v;    return w; }
@@ -65,7 +70,6 @@ namespace Weapons {
         [[nodiscard]] constexpr Weapon Fuse(const float v)     const { Weapon w = *this; w.fuse       = v;    return w; }
         [[nodiscard]] constexpr Weapon Arc(const float v)      const { Weapon w = *this; w.arc        = v;    return w; }
     };
-
 
     inline constexpr auto KNIFE = Weapon("Knife", WeaponKind::Melee)
         .Style(AttackStyle::Stab)
@@ -270,8 +274,7 @@ namespace Weapons {
         .Range(30)
         .Magazine(1);
 
-
-    inline constexpr std::array<const Weapon *, 27> ALL = {
+    inline constexpr std::array<const Weapon*, 27> ALL = {
         &ASSAULT_RIFLE,
         &BAT,
         &C4,
@@ -301,16 +304,17 @@ namespace Weapons {
         &TOMMY_GUN,
     };
 
-    struct WeaponState {
-        const Weapon* type;        // pointe vers l'une des constantes ci-dessus (identité : state.type == &BAT)
-        int           ammo;        // balles restantes dans le chargeur
-        float         cooldown;    // temps avant le prochain tir
-        float         reload;      // > 0 : rechargement en cours
+    // Index in ALL, -1 if the weapon is unknown
+    int indexOf(const Weapon* weapon);
 
-        explicit WeaponState(const Weapon& w = KNIFE)
-            : type(&w), ammo(w.magazine), cooldown(0.f), reload(0.f) {}
+    struct WeaponState {
+        const Weapon* type = &KNIFE;
+        int ammo = 0;
+        float cooldown = 0.f;
+        float reload = 0.f;   // time left, 0 when not reloading
+
+        explicit WeaponState(const Weapon& weapon = KNIFE);
     };
 }
-
 
 #endif // OGNENNYOSTROV_WEAPONS_H

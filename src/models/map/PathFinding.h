@@ -1,13 +1,13 @@
 #ifndef OGNENNYOSTROV_PATHFINDING_H
 #define OGNENNYOSTROV_PATHFINDING_H
 
+#include "models/map/Tile.h"
 #include <SFML/System/Vector2.hpp>
 #include <vector>
 
-#include "models/map/Tile.h"
+/** Shortest path on the map */
 
-// Le chemin le plus court de `from` à `to` en passant de case en case, sans traverser de mur.
-// Renvoie les points à suivre dans l'ordre (le dernier est `to`), ou une liste vide si `to` est inaccessible.
+// Returns the points to follow up to the target, or an empty list if there is no way
 std::vector<sf::Vector2f> findPath(const Map& map, sf::Vector2f from, sf::Vector2f to);
 
 #endif // OGNENNYOSTROV_PATHFINDING_H

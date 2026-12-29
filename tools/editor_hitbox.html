@@ -7,7 +7,7 @@
     <title>Éditeur de Hitbox (polygones)</title>
 
     <style>
-        /* ---------- Thème ---------- */
+        /* Theme */
         :root {
             --bg: #f4f5f7;
             --pn: #fff;
@@ -45,7 +45,7 @@
             color-scheme: dark;
         }
 
-        /* ---------- Mise en page ---------- */
+        /* Layout */
         * {
             box-sizing: border-box;
         }
@@ -89,7 +89,7 @@
             display: block;
         }
 
-        /* ---------- Composants ---------- */
+        /* Components */
         .box {
             background: var(--pn);
             border: 1px solid var(--bd);
@@ -158,7 +158,7 @@
             background: color-mix(in srgb, var(--ac) 12%, transparent);
         }
 
-        /* Tuiles déjà configurées */
+        /* Tiles that already have hitboxes */
         .chips {
             display: flex;
             flex-wrap: wrap;
@@ -178,7 +178,7 @@
             background: color-mix(in srgb, var(--ac) 14%, transparent);
         }
 
-        /* Tableau des points */
+        /* Table of the points */
         #pts {
             max-height: 260px;
             overflow: auto;
@@ -237,13 +237,13 @@
 <body>
 <div class="app">
 
-    <!-- ===== Zone d'édition ===== -->
+    <!-- Editing area -->
     <div class="cv">
         <canvas id="c" width="560" height="560"></canvas>
         <p class="hint" id="ch"></p>
     </div>
 
-    <!-- ===== Panneau latéral ===== -->
+    <!-- Side panel -->
     <div class="side">
 
         <div class="box">
@@ -362,55 +362,48 @@
 </div>
 
 <script>
-    /* =====================================================================
-     *  Éditeur de hitbox — polygones uniquement
-     *  Format (import ET export) :
-     *    { tileSize, tiles: [{ id, col, row, hitboxes: [{ points: [[x, y], ...] }] }] }
-     *  Les points sont stockés normalisés (0 → 1) ; l'édition se fait en pixels de tuile.
-     * ===================================================================== */
+    /* Hitbox editor, the points are saved from 0 to 1 and edited in tile pixels */
 
     const $ = id => document.getElementById(id);
     const cv = $('c');
     const g = cv.getContext('2d');
 
-    /* ---------- Constantes ---------- */
-    const MARGIN = 28;        // marge autour de la tuile dans le canvas
-    const VERTEX_HIT = 10;    // rayon de sélection d'un point (px écran)
-    const MID_HIT = 8;        // rayon de sélection d'un milieu de côté (px écran)
-    const CLOSE_HIT = 12;     // distance pour fermer un polygone en cours de dessin (px écran)
+    const MARGIN = 28;
+    const VERTEX_HIT = 10;   // in screen pixels
+    const MID_HIT = 8;
+    const CLOSE_HIT = 12;   // distance to the first point that closes a polygon
 
-    /* ---------- État ---------- */
-    let tileSize = 128;       // taille d'une case en pixels
-    let shapes = [];          // polygones de la case courante : { pts: [[x, y], ...] } (normalisé)
-    let selected = -1;        // index du polygone sélectionné
-    let selV = -1;            // index du point sélectionné dans ce polygone
-    let tool = 'select';      // 'select' | 'draw'
-    let draft = [];           // polygone en cours de dessin (pixels de tuile)
-    let hover = null;         // position du curseur en mode dessin (pixels de tuile)
-    let drag = null;          // opération de glisser en cours
-    let atlas = null;         // image de l'atlas
-    let cells = {};           // "col,row" -> polygones de cette case
-    let cur = { c: 0, r: 0 }; // case courante
+    /* State */
+    let tileSize = 128;
+    let shapes = [];   // polygons of the current tile
+    let selected = -1;   // polygon
+    let selV = -1;   // point of this polygon
+    let tool = 'select';
+    let draft = [];   // points of the polygon being drawn
+    let hover = null;
+    let drag = null;
+    let atlas = null;
+    let cells = {};   // polygons of each tile, the key is col,row
+    let cur = { c: 0, r: 0 };
     let fileName = 'tiles.json';
 
-    /* ---------- Utilitaires ---------- */
+    /* Helpers */
     const round2 = v => Math.round(v * 100) / 100;
     const mod = (v, m) => ((v % m) + m) % m;
     const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
     const toRad = deg => deg * Math.PI / 180;
 
-    const scale = () => (cv.width - 2 * MARGIN) / tileSize;   // pixels canvas par pixel tuile
-    const toC = v => MARGIN + v * scale();                     // pixel tuile -> pixel canvas
+    const scale = () => (cv.width - 2 * MARGIN) / tileSize;
+    const toC = v => MARGIN + v * scale();
 
     function snap(v) {
         const step = +$('sn').value;
         return step ? Math.round(v / step) * step : round2(v);
     }
 
-    // Point en pixels de tuile, aimanté et gardé dans la tuile
     const snapPoint = p => [clamp(snap(p.x), 0, tileSize), clamp(snap(p.y), 0, tileSize)];
 
-    /* ---------- Géométrie des polygones (points normalisés) ---------- */
+    /* Polygon geometry, the points go from 0 to 1 */
 
     function pointInPolygon(pts, x, y) {
         let inside = false;
@@ -422,7 +415,7 @@
         return inside;
     }
 
-    // Convexe = tous les virages vont dans le même sens (les points alignés sont ignorés)
+    // A polygon is convex when it always turns the same way, aligned points are ignored
     function isConvex(pts) {
         let sign = 0;
         const n = pts.length;
@@ -437,7 +430,7 @@
         return true;
     }
 
-    // Décale puis borne les points pour que le polygone reste dans la tuile
+    // Moves the points and keeps the polygon inside the tile
     function fitInTile(pts) {
         const xs = pts.map(p => p[0]);
         const ys = pts.map(p => p[1]);
@@ -450,7 +443,7 @@
         });
     }
 
-    /* ---------- Atlas : décalage, espacement, grille ---------- */
+    /* Atlas */
     const offsetX = () => +$('ox').value || 0;
     const offsetY = () => +$('oy').value || 0;
     const spacing = () => +$('sp').value || 0;
@@ -460,7 +453,7 @@
         y: offsetY() + r * (tileSize + spacing())
     });
 
-    // Sans atlas, le nombre de colonnes (utile pour calculer les id) se saisit à la main
+    // Without an atlas the user has to type the number of columns
     const columns = () => atlas
         ? Math.max(1, Math.floor((atlas.width - offsetX() + spacing()) / (tileSize + spacing())))
         : Math.max(1, Math.floor(+$('nc').value) || 1);
@@ -474,7 +467,7 @@
         return r * columns() + c;
     };
 
-    /* ---------- Navigation entre les cases ---------- */
+    /* Navigation between the tiles */
     function saveCurrentCell() {
         const key = cur.c + ',' + cur.r;
         if (shapes.length) cells[key] = shapes;
@@ -495,7 +488,7 @@
         refreshUI();
     }
 
-    // Avec atlas : toutes les cases. Sans atlas : seulement les cases configurées.
+    // Without an atlas only the tiles with hitboxes are listed
     function stepCell(delta) {
         if (atlas) {
             const total = columns() * rowCount();
@@ -519,7 +512,7 @@
     $('rr').onchange = () => goToCell(cur.c, +$('rr').value);
     $('nc').oninput = () => { if (!atlas) refreshUI(); };
 
-    /* ---------- Outils : sélection / dessin ---------- */
+    /* Tools */
     function setTool(t) {
         tool = t;
         draft = [];
@@ -536,12 +529,11 @@
         const q = snapPoint(p);
         const last = draft[draft.length - 1];
 
-        // Clic sur le premier point : on ferme
         if (draft.length >= 3) {
             const first = draft[0];
             if (Math.hypot(p.x - first[0], p.y - first[1]) * scale() < CLOSE_HIT) { closeDraft(); return; }
         }
-        // Deuxième clic au même endroit (double-clic) : on ferme aussi
+        // A double click also closes it
         if (last && last[0] === q[0] && last[1] === q[1]) {
             if (draft.length >= 3) closeDraft();
             return;
@@ -562,7 +554,7 @@
         refreshUI();
     }
 
-    /* ---------- Ajout / suppression / transformation ---------- */
+    /* Add, remove and transform */
     function addPolygon(pts) {
         shapes.push({ pts });
         selected = shapes.length - 1;
@@ -576,7 +568,7 @@
 
     $('aN').onclick = () => {
         const n = clamp(Math.round(+$('sides').value) || 3, 3, 64);
-        // Côtés alignés sur les axes (n pair) ou pointe vers le haut (n impair)
+        // Even shapes have sides on the axes, odd ones point up
         const start = n % 2 ? -Math.PI / 2 : Math.PI / n;
         const pts = [];
         for (let i = 0; i < n; i++) {
@@ -629,7 +621,6 @@
     $('mh').onclick = () => transformSelected(([x, y]) => [1 - x, y]);
     $('mv').onclick = () => transformSelected(([x, y]) => [x, 1 - y]);
 
-    // Rotation libre autour du centre du polygone
     function rotateSelected(sign) {
         const s = shapes[selected];
         if (!s) return;
@@ -648,8 +639,7 @@
     $('rotR').onclick = () => rotateSelected(1);
     $('rotL').onclick = () => rotateSelected(-1);
 
-    /* ---------- Réglages ---------- */
-    // Les points sont normalisés : changer la taille de tuile ne déforme rien
+    /* Settings */
     $('ts').onchange = e => {
         saveCurrentCell();
         tileSize = +e.target.value;
@@ -680,7 +670,7 @@
         reader.readAsDataURL(file);
     };
 
-    /* ---------- Dessin ---------- */
+    /* Drawing */
     function drawGrid(tileWidth) {
         let step = +$('sn').value || tileSize / 8;
         while (step * scale() < 6) step *= 2;
@@ -712,7 +702,6 @@
         g.clearRect(0, 0, cv.width, cv.height);
         const tileWidth = tileSize * scale();
 
-        // Fond + case de l'atlas
         g.fillStyle = '#fff';
         g.fillRect(MARGIN, MARGIN, tileWidth, tileWidth);
         if (atlas) {
@@ -723,12 +712,10 @@
 
         drawGrid(tileWidth);
 
-        // Cadre de la tuile
         g.strokeStyle = '#888';
         g.lineWidth = 2;
         g.strokeRect(MARGIN, MARGIN, tileWidth, tileWidth);
 
-        // Polygones
         shapes.forEach((s, i) => {
             g.beginPath();
             s.pts.forEach(([x, y], k) => {
@@ -743,7 +730,6 @@
             g.stroke();
         });
 
-        // Poignées du polygone sélectionné : points + milieux de côtés
         if (selected >= 0 && shapes[selected]) {
             const pts = shapes[selected].pts;
             const n = pts.length;
@@ -757,7 +743,6 @@
             });
         }
 
-        // Polygone en cours de dessin
         if (tool === 'draw') {
             if (draft.length) {
                 g.beginPath();
@@ -779,7 +764,7 @@
         }
     }
 
-    /* ---------- Souris / tactile ---------- */
+    /* Mouse and touch */
     function pointerPos(e) {
         const rect = cv.getBoundingClientRect();
         const k = cv.width / rect.width;
@@ -818,7 +803,6 @@
 
         cv.setPointerCapture(e.pointerId);
 
-        // 1) point ou milieu de côté du polygone sélectionné ?
         if (selected >= 0) {
             const s = shapes[selected];
             const v = vertexAt(s, p);
@@ -840,7 +824,6 @@
             }
         }
 
-        // 2) sinon, polygone sous le curseur (le plus haut d'abord)
         for (let i = shapes.length - 1; i >= 0; i--) {
             if (pointInPolygon(shapes[i].pts, p.x / tileSize, p.y / tileSize)) {
                 selected = i;
@@ -851,7 +834,6 @@
             }
         }
 
-        // 3) rien : désélection
         selected = -1;
         selV = -1;
         refreshUI();
@@ -890,7 +872,7 @@
     cv.onpointercancel = () => { drag = null; };
     cv.onpointerleave = () => { if (hover) { hover = null; draw(); } };
 
-    // Clic droit : retire le point visé (sélection) ou le dernier point posé (dessin)
+    // Right click removes the point under the mouse, or the last one while drawing
     cv.oncontextmenu = e => {
         e.preventDefault();
         if (tool === 'draw') {
@@ -903,7 +885,7 @@
         }
     };
 
-    /* ---------- Interface ---------- */
+    /* Side panel */
     function refreshUI() {
         updateToolUI();
         updateList();
@@ -980,7 +962,6 @@
             }
         }
 
-        // Case courante
         const o = cellOrigin(cur.c, cur.r);
         ctx.strokeStyle = '#ef4444';
         ctx.lineWidth = 3;
@@ -1016,7 +997,6 @@
         });
     }
 
-    // Tableau des points du polygone sélectionné
     function updateFields() {
         const box = $('pts');
         const s = selected >= 0 ? shapes[selected] : null;
@@ -1031,7 +1011,7 @@
 
         const key = selected + '|' + s.pts.length + '|' + cur.c + ',' + cur.r;
 
-        // Structure changée : on recrée les lignes (sinon on met juste les valeurs à jour)
+        // Rows are only built again when the number of points changed
         if (box.dataset.key !== key) {
             box.dataset.key = key;
             box.innerHTML = '';
@@ -1089,11 +1069,9 @@
             + (convex ? '' : ' · <span class="warn">⚠ polygone concave</span>');
     }
 
-    /* =====================================================================
-     *  Export
-     * ===================================================================== */
+    /* Export */
 
-    // "-0.0000" -> "0.0000"
+    // Avoids a negative zero
     const fmt = v => v.toFixed(4).replace(/^-0\.0000$/, '0.0000');
 
     function buildJson() {
@@ -1131,7 +1109,7 @@
         if (atlas) updateAtlasUI();
     }
 
-    /* ---------- Copier / Télécharger ---------- */
+    /* Copy and download */
     $('cp').onclick = async () => {
         try {
             await navigator.clipboard.writeText($('out').value);
@@ -1152,14 +1130,11 @@
         URL.revokeObjectURL(link.href);
     };
 
-    /* =====================================================================
-     *  Import : le bouton ouvre l'explorateur de fichiers
-     * ===================================================================== */
+    /* Import */
 
     function importJson(data, name) {
         if (!data || !Array.isArray(data.tiles)) throw new Error('il manque la liste "tiles"');
 
-        // Taille de tuile
         const size = +data.tileSize;
         if (size > 0) {
             tileSize = size;
@@ -1171,7 +1146,7 @@
             $('ts').value = size;
         }
 
-        // Nombre de colonnes déduit des id (id = row * colonnes + col)
+        // Finds the number of columns, id is row times columns plus col
         let guess = 0, maxCol = 0;
         data.tiles.forEach(t => {
             if (!Number.isInteger(t.col)) return;
@@ -1183,7 +1158,6 @@
         });
         if (!atlas) $('nc').value = guess || maxCol + 1;
 
-        // Polygones
         const imported = {};
         let skipped = 0, polygonCount = 0;
         data.tiles.forEach(t => {
@@ -1223,7 +1197,7 @@
 
     $('file').onchange = e => {
         const file = e.target.files[0];
-        e.target.value = '';   // permet de réimporter le même fichier
+        e.target.value = '';   // allows to import the same file again
         if (!file) return;
 
         const reader = new FileReader();
@@ -1240,7 +1214,7 @@
         reader.readAsText(file);
     };
 
-    /* ---------- Raccourcis clavier ---------- */
+    /* Keyboard shortcuts */
     window.onkeydown = e => {
         const tag = e.target.tagName;
         if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;

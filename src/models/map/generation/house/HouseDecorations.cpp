@@ -1,4 +1,6 @@
 #include "models/map/MapGenerator.h"
+
+#include "core/Config.h"
 #include "models/map/Tiles.h"
 #include <algorithm>
 #include <cmath>
@@ -8,60 +10,52 @@
 #include <utility>
 #include <vector>
 
+/** Furniture of the houses, everybody can still walk from the doors to every free tile */
+
 namespace {
-    // ---------- Offsets ----------
-    // Taille d'une tuile dans l'unité de Modifier::offsetX / offsetY (un demi-décalage = HALF_TILE).
-    constexpr float TILE_SIZE = 128.f;
     constexpr float HALF_TILE = TILE_SIZE * 0.5f;
 
-    // Décalage vers le mur pour les objets posés contre un mur (les murs ne font qu'1/3 de tuile).
-    // Si un objet mord sur le mur, diminue cette valeur (ex: TILE_SIZE * 0.4f).
+    // A wall only fills a part of its tile, so the objects are pushed against it
     constexpr float WALL_HUG = HALF_TILE;
 
-    // ---------- Directions ----------
-    // Index : 0 = haut, 1 = droite, 2 = bas, 3 = gauche  ->  rotation d'un objet "dos au mur" = 90 * index
+    // Up, right, down, left, so an object with its back to a wall is rotated by 90 times the index
     constexpr int DX4[4] = { 0, 1, 0, -1 };
     constexpr int DY4[4] = { -1, 0, 1, 0 };
 
-    // Direction vers laquelle la texture de la chaise regarde à rotation 0 (0 = haut).
+    // Direction of the chair in the image
     constexpr int CHAIR_TEXTURE_FACING = 0;
 
-    // Rotation d'une chaise regardant dans la direction d. Une chaise en face d'une autre regarde
-    // dans la direction opposée ((d + 2) & 3) : les deux sont donc toujours symétriques.
     constexpr int chairRotation(const int d) {
         return (((d - CHAIR_TEXTURE_FACING) & 3) * 90) % 360;
     }
 
-    // ---------- Réglages ----------
-    // Dortoir
-    constexpr int OLD_BED_PERCENT      = 35; // % de vieux lits (BED_2)
-    constexpr int DORM_WALL_PERCENT    = 90; // % de lits contre les murs
-    constexpr int DORM_ROW_PERCENT     = 90; // % de lits dans les rangées du centre
+    // Dorm, in percent
+    constexpr int OLD_BED_PERCENT      = 35;   // old beds
+    constexpr int DORM_WALL_PERCENT    = 90;
+    constexpr int DORM_ROW_PERCENT     = 90;
 
-    // Réfectoire
-    constexpr int MESS_GROUP_MIN       = 4;  // Nb de postes (table + 2 chaises) collés avant un trou
+    // Mess hall, a set is one table with two chairs
+    constexpr int MESS_GROUP_MIN       = 4;   // sets in a row before a gap
     constexpr int MESS_GROUP_MAX       = 8;
-    constexpr int MESS_FILL_PERCENT    = 55; // % de trous entre groupes comblés par un poste en plus
-    constexpr int MESS_EDGE_PERCENT    = 40; // % de pièces où les postes touchent les murs (sinon 1 tuile libre)
-    constexpr int MESS_MISSING_PERCENT = 15; // % de postes auxquels il manque 1 chaise
-    constexpr int MESS_MISSING_MAX_ROW = 2;  // Max de chaises manquantes par rangée
-    constexpr int BOARD_PERCENT        = 70; // Chance d'avoir un panneau contre un mur
+    constexpr int MESS_FILL_PERCENT    = 55;   // percent of the gaps filled with one more set
+    constexpr int MESS_EDGE_PERCENT    = 40;   // percent of the rooms where the sets touch the walls
+    constexpr int MESS_MISSING_PERCENT = 15;   // percent of the sets with a missing chair
+    constexpr int MESS_MISSING_MAX_ROW = 2;
+    constexpr int BOARD_PERCENT        = 70;
 
-    // Stockage
-    constexpr int STORAGE_WALL_PERCENT  = 95; // % d'objets contre les murs
-    constexpr int STORAGE_SEED_PERCENT  = 50; // % d'objets isolés au centre
-    constexpr int STORAGE_STACK_PERCENT = 80; // % d'objets collés à un autre
-    constexpr int STORAGE_SWEEPS        = 5;  // Nb de passes de regroupement
-    constexpr int STORAGE_TOP_PERCENT   = 25; // % de gros objets surmontés d'un petit objet (Layer3)
-    constexpr int HALF_PERCENT          = 30; // Chance de décaler un objet d'une demi-tuile (entre 2 tuiles)
+    // Storage
+    constexpr int STORAGE_WALL_PERCENT  = 95;
+    constexpr int STORAGE_SEED_PERCENT  = 50;   // percent, objects alone in the middle
+    constexpr int STORAGE_STACK_PERCENT = 80;   // percent, objects next to another one
+    constexpr int STORAGE_SWEEPS        = 5;   // passes that group the objects
+    constexpr int STORAGE_TOP_PERCENT   = 25;   // percent of the big objects with a small one on top
+    constexpr int HALF_PERCENT          = 30;   // percent, moves an object between two tiles
 
-    // Petites variations des objets de stockage (Modifier)
-    constexpr int   STORAGE_ROT_JITTER = 12;    // +/- degrés ajoutés à la rotation (multiple de 90)
-    constexpr float STORAGE_JITTER     = 10.f;  // +/- décalage aléatoire (jamais vers le mur)
+    constexpr int   STORAGE_ROT_JITTER = 12;   // degrees
+    constexpr float STORAGE_JITTER     = 10.f;
     constexpr float STORAGE_SCALE_MIN  = 0.92f;
     constexpr float STORAGE_SCALE_MAX  = 1.08f;
 
-    // Textures des portes (Layer2)
     constexpr GameMap::Texture DOOR_TEXTURES[] = {
         Tiles::WALL_DOORWAY_OPEN.texture,
         Tiles::WALL_DOOR_FRAME.texture,
@@ -69,7 +63,7 @@ namespace {
         Tiles::WALL_BROKEN_DOOR.texture,
     };
 
-    // Objets de stockage (même ordre que les poids dans storagePick)
+    // Same order as the weights of storagePick
     constexpr GameMap::Tile STORAGE_TILES[] = {
         Tiles::OBJECT_LARGE_CRATE_WOODEN,
         Tiles::OBJECT_LARGE_BARREL_TOP,
@@ -78,14 +72,9 @@ namespace {
         Tiles::OBJECT_SMALL_BARREL_TOP,
         Tiles::OBJECT_BARRELS_CLUSTER_2,
     };
-
-    bool sameTex(const GameMap::Texture& a, const GameMap::Texture& b) {
-        return a.col == b.col && a.row == b.row;
-    }
 }
 
 void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& playZone) {
-    // ---------- 1. Lectures de la carte ----------
     auto inZone = [&](const int x, const int y) {
         return x >= playZone.x && y >= playZone.y &&
                x < playZone.x + playZone.w && y < playZone.y + playZone.h;
@@ -94,9 +83,9 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
     auto isDoor = [&](const int x, const int y) {
         if (!inZone(x, y)) return false;
         for (const GameMap::Tile& t : map.cells[y][x].layers) {
-            if (t.zIndex != GameMap::ZIndex::Layer2) continue;
+            if (t.zIndex != GameMap::ZIndex::LAYER_2) continue;
             for (const GameMap::Texture& d : DOOR_TEXTURES) {
-                if (sameTex(t.texture, d)) return true;
+                if (sameTexture(t.texture, d)) return true;
             }
         }
         return false;
@@ -106,20 +95,18 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
     std::uniform_int_distribution<int> angle(0, 3);
     std::discrete_distribution<int>    storagePick({ 20.0, 15.0, 20.0, 12.0, 15.0, 12.0 });
 
-    // ---------- 2. Décoration d'un bâtiment ----------
     auto decorate = [&](const int x, const int y, const int w, const int h, const GameMap::HouseRole role) {
-        // Intérieur = empreinte sans les murs. Coordonnées locales (lx, ly) dans [0, iw) x [0, ih)
+        // Inside of the house without the walls, lx and ly are local positions
         const int iw = w - 2;
         const int ih = h - 2;
         const int ox = x + 1;
         const int oy = y + 1;
 
-        // occ : 0 = libre, 1 = objet, 2 = réservé (passage devant une porte)
+        // 0 is free, 1 is an object, 2 is kept free in front of a door
         std::vector<char> occ(iw * ih, 0);
         auto at = [&](const int lx, const int ly) -> char& { return occ[ly * iw + lx]; };
         auto inside = [&](const int lx, const int ly) { return lx >= 0 && ly >= 0 && lx < iw && ly < ih; };
 
-        // Passage devant chaque porte : la tuile intérieure juste derrière reste toujours libre
         for (int lx = 0; lx < iw; ++lx) {
             if (isDoor(ox + lx, y))         at(lx, 0)      = 2;
             if (isDoor(ox + lx, y + h - 1)) at(lx, ih - 1) = 2;
@@ -129,10 +116,10 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
             if (isDoor(x + w - 1, oy + ly)) at(iw - 1, ly) = 2;
         }
 
-        // Toutes les tuiles non occupées par un objet doivent rester d'un seul tenant :
-        // le joueur peut ainsi aller de la porte à n'importe quel point libre de la pièce.
+        // Flood fill, all the tiles without an object must stay linked together
         auto connected = [&]() {
-            int total = 0, start = -1;
+            int total = 0;
+            int start = -1;
             for (int i = 0; i < iw * ih; ++i) {
                 if (occ[i] == 1) continue;
                 ++total;
@@ -164,7 +151,7 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
             return reached == total;
         };
 
-        // Réserve des tuiles pour un objet ; annule tout si l'une est prise ou si ça coupe la circulation
+        // Takes the tiles for an object, or takes nothing if it would block the way
         auto claim = [&](const std::initializer_list<std::pair<int, int>> cells) {
             for (const auto& [cx, cy] : cells) {
                 if (!inside(cx, cy) || at(cx, cy) != 0) return false;
@@ -183,26 +170,26 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
             addTile(map, ox + lx, oy + ly, tile, zIndex);
         };
 
-        // Index (0..3) du mur le plus proche
         auto nearestWall = [&](const int lx, const int ly) {
             const int dist[4] = { ly, iw - 1 - lx, ih - 1 - ly, lx };
             int best = 0;
-            for (int k = 1; k < 4; ++k) if (dist[k] < dist[best]) best = k;
+            for (int k = 1; k < 4; ++k) {
+                if (dist[k] < dist[best]) best = k;
+            }
             return best;
         };
         auto onRing = [&](const int lx, const int ly) {
             return lx == 0 || ly == 0 || lx == iw - 1 || ly == ih - 1;
         };
 
-        // Sens (-1/0/1) dans lequel une tuile contre un mur doit être poussée pour toucher ce mur
-        // (les coins poussent dans les deux axes ; deux murs opposés s'annulent)
+        // Direction to push an object against its wall, a corner pushes on both axes
         auto wallPush = [&](const int lx, const int ly) {
             const int px = (lx == 0 ? -1 : 0) + (lx == iw - 1 ? 1 : 0);
             const int py = (ly == 0 ? -1 : 0) + (ly == ih - 1 ? 1 : 0);
             return std::pair<int, int>{ px, py };
         };
 
-        // Tuiles de l'anneau (contre les murs, dans l'ordre de balayage) et du centre (mélangées)
+        // The ring is the tiles along the walls
         std::vector<std::pair<int, int>> ring, center;
         for (int ly = 0; ly < ih; ++ly) {
             for (int lx = 0; lx < iw; ++lx) {
@@ -211,11 +198,9 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
         }
         std::shuffle(center.begin(), center.end(), rng);
 
-        // ---------- DORTOIR : lits ----------
         if (role == GameMap::HouseRole::Dorm) {
-            // Règles : (1) un lit n'a des voisins que sur UN axe (gauche/droite OU haut/bas) -> que des lignes ;
-            //         (2) deux lits collés ont toujours la même rotation.
-            std::vector<int> bed(iw * ih, -1); // -1 = pas de lit, sinon k (mur vers lequel la tête est tournée)
+            // Beds only make straight lines and two beds side by side have the same rotation
+            std::vector<int> bed(iw * ih, -1);
             auto bedAt = [&](const int lx, const int ly) { return inside(lx, ly) ? bed[ly * iw + lx] : -1; };
             auto axes = [&](const int lx, const int ly) {
                 int m = 0;
@@ -224,17 +209,16 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
                 return m;
             };
 
-            // k = mur vers lequel la tête de lit est tournée
+            // k is the wall behind the head of the bed
             auto placeBed = [&](const int lx, const int ly, const int k) {
                 if (!inside(lx, ly) || at(lx, ly) != 0) return;
 
-                // Même rotation que les lits voisins
                 for (int d = 0; d < 4; ++d) {
                     const int nk = bedAt(lx + DX4[d], ly + DY4[d]);
                     if (nk >= 0 && nk != k) return;
                 }
 
-                // Pas de lit voisin sur les deux axes (ni pour ce lit, ni pour ses voisins)
+                // Neither this bed nor its neighbors can have beds on both axes
                 bed[ly * iw + lx] = k;
                 bool ok = axes(lx, ly) != 3;
                 for (int d = 0; d < 4 && ok; ++d) {
@@ -246,16 +230,14 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
                 bed[ly * iw + lx] = k;
                 const GameMap::Tile tile = (percent(rng) < OLD_BED_PERCENT) ? Tiles::OBJECT_BED_2
                                                                             : Tiles::OBJECT_BED;
-                put(tile, lx, ly, GameMap::ZIndex::Layer2, 90 * k);
+                put(tile, lx, ly, GameMap::ZIndex::LAYER_2, 90 * k);
             };
 
-            // a) Lits contre les murs, tête de lit contre le mur
             for (const auto& [lx, ly] : ring) {
                 if (percent(rng) < DORM_WALL_PERCENT) placeBed(lx, ly, nearestWall(lx, ly));
             }
 
-            // b) Rangées au centre : lignes de lits séparées par une tuile de couloir
-            //    (1 tuile libre le long des lits des murs, et 1 tuile entre deux rangées)
+            // Rows in the middle with one free tile between them
             const bool rowsHorizontal = percent(rng) < 50;
             const int outerN = rowsHorizontal ? ih : iw;
             const int innerN = rowsHorizontal ? iw : ih;
@@ -269,7 +251,6 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
             }
         }
 
-        // ---------- STOCKAGE : caisses et tonneaux ----------
         if (role == GameMap::HouseRole::Storage) {
             std::uniform_real_distribution<float> jit(-1.f, 1.f);
             std::uniform_real_distribution<float> scaleDist(STORAGE_SCALE_MIN, STORAGE_SCALE_MAX);
@@ -278,8 +259,7 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
             struct Placed { int lx, ly; float offX, offY; bool large; };
             std::vector<Placed> placed;
 
-            // Pose un objet avec de petites variations : rotation, échelle et décalage.
-            // (px, py) = sens du mur contre lequel il est posé : le décalage aléatoire s'en éloigne toujours.
+            // Small random changes, px and py point to the wall and the offset never goes into it
             auto putItem = [&](GameMap::Tile tile, const int lx, const int ly, const float offX, const float offY,
                                const int px, const int py, const int zIndex) {
                 tile.modifier.scale = scaleDist(rng);
@@ -297,12 +277,11 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
                 const bool large = (kind == 0 || kind == 1);
 
                 if (onRing(lx, ly)) {
-                    // Contre un mur : poussé d'une demi-tuile vers le mur
                     const auto [px, py] = wallPush(lx, ly);
                     const float hugX = px * WALL_HUG;
                     const float hugY = py * WALL_HUG;
 
-                    // Parfois glissé d'une demi-tuile le long du mur (entre 2 tuiles voisines)
+                    // Sometimes moved between two tiles along the wall
                     if (percent(rng) < HALF_PERCENT && (px != 0) != (py != 0)) {
                         const int k = nearestWall(lx, ly);
                         int dirs[2] = { (k + 1) & 3, (k + 3) & 3 };
@@ -311,19 +290,19 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
                             if (!claim({ { lx, ly }, { lx + DX4[d], ly + DY4[d] } })) continue;
                             const float ox2 = DX4[d] * HALF_TILE + hugX;
                             const float oy2 = DY4[d] * HALF_TILE + hugY;
-                            putItem(tile, lx, ly, ox2, oy2, px, py, GameMap::ZIndex::Layer2);
+                            putItem(tile, lx, ly, ox2, oy2, px, py, GameMap::ZIndex::LAYER_2);
                             placed.push_back({ lx, ly, ox2, oy2, large });
                             return;
                         }
                     }
                     if (claim({ { lx, ly } })) {
-                        putItem(tile, lx, ly, hugX, hugY, px, py, GameMap::ZIndex::Layer2);
+                        putItem(tile, lx, ly, hugX, hugY, px, py, GameMap::ZIndex::LAYER_2);
                         placed.push_back({ lx, ly, hugX, hugY, large });
                     }
                     return;
                 }
 
-                // Au centre : parfois à cheval sur 2 tuiles
+                // Sometimes moved between two tiles
                 if (percent(rng) < HALF_PERCENT) {
                     int dirs[4] = { 0, 1, 2, 3 };
                     std::shuffle(std::begin(dirs), std::end(dirs), rng);
@@ -331,22 +310,25 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
                         if (!claim({ { lx, ly }, { lx + DX4[d], ly + DY4[d] } })) continue;
                         const float ox2 = DX4[d] * HALF_TILE;
                         const float oy2 = DY4[d] * HALF_TILE;
-                        putItem(tile, lx, ly, ox2, oy2, 0, 0, GameMap::ZIndex::Layer2);
+                        putItem(tile, lx, ly, ox2, oy2, 0, 0, GameMap::ZIndex::LAYER_2);
                         placed.push_back({ lx, ly, ox2, oy2, large });
                         return;
                     }
                 }
                 if (claim({ { lx, ly } })) {
-                    putItem(tile, lx, ly, 0.f, 0.f, 0, 0, GameMap::ZIndex::Layer2);
+                    putItem(tile, lx, ly, 0.f, 0.f, 0, 0, GameMap::ZIndex::LAYER_2);
                     placed.push_back({ lx, ly, 0.f, 0.f, large });
                 }
             };
 
-            // a) Objets contre les murs + objets isolés au centre
-            for (const auto& [lx, ly] : ring)   if (percent(rng) < STORAGE_WALL_PERCENT) placeItem(lx, ly);
-            for (const auto& [lx, ly] : center) if (percent(rng) < STORAGE_SEED_PERCENT) placeItem(lx, ly);
+            for (const auto& [lx, ly] : ring) {
+                if (percent(rng) < STORAGE_WALL_PERCENT) placeItem(lx, ly);
+            }
+            for (const auto& [lx, ly] : center) {
+                if (percent(rng) < STORAGE_SEED_PERCENT) placeItem(lx, ly);
+            }
 
-            // b) Regroupement : on empile à côté d'objets déjà posés (piles / rangées)
+            // More objects next to the ones already there, to make piles
             std::vector<std::pair<int, int>> all = ring;
             all.insert(all.end(), center.begin(), center.end());
             for (int sweep = 0; sweep < STORAGE_SWEEPS; ++sweep) {
@@ -363,59 +345,51 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
                 }
             }
 
-            // c) Un petit objet posé par-dessus certains gros objets (Layer3)
+            // Small objects on top of some big ones
             for (const Placed& p : placed) {
                 if (!p.large || percent(rng) >= STORAGE_TOP_PERCENT) continue;
                 const GameMap::Tile small = (percent(rng) < 50) ? Tiles::OBJECT_SMALL_CRATE_WOODEN
                                                                 : Tiles::OBJECT_SMALL_BARREL_TOP;
                 GameMap::Tile tile = small;
                 tile.modifier.scale = scaleDist(rng) * 0.9f;
-                put(tile, p.lx, p.ly, GameMap::ZIndex::Layer3,
+                put(tile, p.lx, p.ly, GameMap::ZIndex::LAYER_3,
                     ((angle(rng) * 90 + rotJit(rng)) % 360 + 360) % 360,
                     p.offX + jit(rng) * STORAGE_JITTER, p.offY + jit(rng) * STORAGE_JITTER);
             }
         }
 
-        // ---------- RÉFECTOIRE : tables et chaises ----------
         if (role == GameMap::HouseRole::Mess) {
-            // Un "poste" = 2 tuiles voisines A et B, avec une table (Layer3, au-dessus des chaises)
-            // décalée d'une demi-tuile vers B, et une chaise (Layer2) sur A et/ou B regardant la table.
-            //   vertical   : table pivotée de 0°,  chaises en haut / en bas
-            //   horizontal : table pivotée de 90°, chaises à gauche / à droite
-            // Jamais de table sans chaise, jamais de chaise sans table : si une chaise manque,
-            // l'autre est toujours là.
+            // A set is two tiles with a chair on each and a table between them, one chair can be missing
             auto placeSet = [&](const int ax, const int ay, const bool horizontal, int* missingInRow) {
                 const int bx = ax + (horizontal ? 1 : 0);
                 const int by = ay + (horizontal ? 0 : 1);
                 if (!claim({ { ax, ay }, { bx, by } })) return false;
 
-                // Parfois une chaise manque (au plus MESS_MISSING_MAX_ROW par rangée)
-                bool chairA = true, chairB = true;
+                bool chairA = true;
+                bool chairB = true;
                 if (missingInRow && *missingInRow < MESS_MISSING_MAX_ROW && percent(rng) < MESS_MISSING_PERCENT) {
                     (percent(rng) < 50 ? chairA : chairB) = false;
                     ++*missingInRow;
                 }
 
-                const int dirAB = horizontal ? 1 : 2; // A regarde vers B (droite ou bas), B regarde vers A
-                if (chairA) put(Tiles::OBJECT_CHAIR, ax, ay, GameMap::ZIndex::Layer2, chairRotation(dirAB));
-                if (chairB) put(Tiles::OBJECT_CHAIR, bx, by, GameMap::ZIndex::Layer2, chairRotation((dirAB + 2) & 3));
-                put(Tiles::OBJECT_TABLE, ax, ay, GameMap::ZIndex::Layer3,
+                const int dirAB = horizontal ? 1 : 2;   // direction from A to B
+                if (chairA) put(Tiles::OBJECT_CHAIR, ax, ay, GameMap::ZIndex::LAYER_2, chairRotation(dirAB));
+                if (chairB) put(Tiles::OBJECT_CHAIR, bx, by, GameMap::ZIndex::LAYER_2, chairRotation((dirAB + 2) & 3));
+                put(Tiles::OBJECT_TABLE, ax, ay, GameMap::ZIndex::LAYER_3,
                     horizontal ? 90 : 0,
                     horizontal ? HALF_TILE : 0.f,
                     horizontal ? 0.f : HALF_TILE);
                 return true;
             };
 
-            // Rangées de postes séparées par 1 tuile de couloir, avec des trous tous les 4-8 postes ;
-            // ensuite, une bonne partie des trous est comblée par un poste supplémentaire.
-            // La vérification de circulation garantit qu'il reste toujours un passage.
-            const int m = (percent(rng) < MESS_EDGE_PERCENT) ? 0 : 1; // 0 = contre les murs, 1 = couloir autour
+            // Rows of sets with some gaps, one free tile is left between two rows
+            const int m = (percent(rng) < MESS_EDGE_PERCENT) ? 0 : 1;   // free tiles along the walls
             std::uniform_int_distribution<int> groupDist(MESS_GROUP_MIN, MESS_GROUP_MAX);
             auto fillRows = [&](const bool horizontal) {
-                const int outerN = horizontal ? iw : ih; // sens de la longueur d'un poste
-                const int innerN = horizontal ? ih : iw; // sens dans lequel les postes s'alignent
+                const int outerN = horizontal ? iw : ih;   // along a set
+                const int innerN = horizontal ? ih : iw;   // along a row
                 int count = 0;
-                std::vector<std::pair<int, int>> gaps;   // (o, i) des trous laissés entre groupes
+                std::vector<std::pair<int, int>> gaps;
 
                 for (int o = m; o + 1 <= outerN - 1 - m; o += 3) {
                     int missing = 0;
@@ -426,7 +400,7 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
                             if (placeSet(horizontal ? o : i, horizontal ? i : o, horizontal, &missing)) ++count;
                         }
                         if (i <= innerN - 1 - m) gaps.emplace_back(o, i);
-                        ++i; // trou entre deux groupes
+                        ++i;
                     }
                 }
 
@@ -438,16 +412,15 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
             };
 
             const bool horizontalFirst = percent(rng) < 50;
-            if (fillRows(horizontalFirst) == 0) fillRows(!horizontalFirst); // petite pièce : autre sens
+            if (fillRows(horizontalFirst) == 0) fillRows(!horizontalFirst);   // small room, tries the other direction
 
-            // Panneau contre un mur
             if (percent(rng) < BOARD_PERCENT) {
                 std::vector<std::pair<int, int>> spots = ring;
                 std::shuffle(spots.begin(), spots.end(), rng);
                 for (const auto& [lx, ly] : spots) {
                     if (!claim({ { lx, ly } })) continue;
                     const auto [px, py] = wallPush(lx, ly);
-                    put(Tiles::OBJECT_BOARD, lx, ly, GameMap::ZIndex::Layer2,
+                    put(Tiles::OBJECT_BOARD, lx, ly, GameMap::ZIndex::LAYER_2,
                         90 * nearestWall(lx, ly), px * WALL_HUG, py * WALL_HUG);
                     break;
                 }
@@ -455,7 +428,6 @@ void MapGenerator::addHouseDecorations(Map& map, std::mt19937& rng, const Rect& 
         }
     };
 
-    // ---------- 3. Décoration de chaque bâtiment (liste remplie par buildHouseFloors) ----------
     for (const GameMap::HouseInfo& house : map.houses) {
         if (house.w < 3 || house.h < 3) continue;
         decorate(house.x, house.y, house.w, house.h, house.role);

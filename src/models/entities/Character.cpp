@@ -1,30 +1,28 @@
 #include "models/entities/Character.h"
-#include "core/Config.h"
-#include "models/map/Tile.h"
-#include "models/map/Hitbox.h"
-#include <cmath>
-#include <algorithm>
 
-Character::Character(const sf::Vector2f position) : Entity(position) {}
+#include "core/Config.h"
+#include "models/map/Hitbox.h"
+#include "utils/Geometry.h"
+#include <algorithm>
+#include <cmath>
+
+/** Moves, collisions and weapon use of a character */
 
 void Character::setDirection(const sf::Vector2f newDirection) {
     direction = newDirection;
 }
 
-const sf::Vector2f& Character::getAimDirection() const {
-    return aimDirection;
-}
-
 void Character::setAimDirection(const sf::Vector2f newAimDirection) {
-    const float length = std::sqrt(newAimDirection.x * newAimDirection.x + newAimDirection.y * newAimDirection.y);
-    aimDistance = length;
-    if (length < 0.0001f) return;
+    aimDistance = length(newAimDirection);
+    if (aimDistance < 0.0001f) return;
 
-    aimDirection = newAimDirection / length;
+    aimDirection = newAimDirection / aimDistance;
 }
 
-void Character::setWeapon(const int w) {
-    weapon = (w >= 0 && w < static_cast<int>(Weapons::ALL.size())) ? w : -1;
+void Character::setWeapon(const int index) {
+    const bool exists = index >= 0 && index < static_cast<int>(Weapons::ALL.size());
+
+    weapon = exists ? index : -1;
     weaponState = weapon >= 0 ? Weapons::WeaponState(*Weapons::ALL[weapon]) : Weapons::WeaponState();
     reloadDuration = 0.f;
     shotAge = NO_SHOT_YET;
@@ -89,6 +87,7 @@ float Character::getReloadProgress() const {
 }
 
 void Character::updateWeapon(const float seconds) {
+    // A small negative cooldown keeps the right fire rate when it does not match the frame rate
     weaponState.cooldown = std::max(weaponState.cooldown - seconds, -seconds);
     shotAge = std::min(shotAge + seconds, NO_SHOT_YET);
 
@@ -115,6 +114,7 @@ void Character::update(const sf::Time dt, const Map& map) {
     revealTime = std::max(0.f, revealTime - dt.asSeconds());
     spotCooldown = std::max(0.f, spotCooldown - dt.asSeconds());
 
+    // One axis at a time, so he slides along the walls
     const sf::Vector2f move = direction * speed * dt.asSeconds();
 
     sf::Vector2f next = position;
@@ -164,7 +164,6 @@ void Character::updateWallDistance(const Map& map) {
     wallDistance = nearest;
 }
 
-
 sf::Vector2f Character::pushBy(const sf::Vector2f offset, const Map& map) {
     const sf::Vector2f start = position;
 
@@ -193,7 +192,7 @@ bool Character::canStandAt(const sf::Vector2f pos, const Map& map) {
         for (int x = std::max(cellX - 1, 0); x <= std::min(cellX + 1, map.width - 1); ++x) {
             for (const Hitbox::Polygon& polygon : map.cells[y][x].hitboxes) {
                 if (Hitbox::circleTouchesPolygon(pos, HITBOX_RADIUS, polygon)) {
-                    return false;   // one shape touched is enough
+                    return false;
                 }
             }
         }
@@ -214,18 +213,19 @@ bool Character::canStandInCell(const int cellX, const int cellY, const Map& map)
 }
 
 bool Character::canWalkToNeighborCell(const int cellX, const int cellY, const int dx, const int dy, const Map& map) const {
-    constexpr int steps = TILE_STEP / 10;   // one test every 10 px
+    constexpr int STEPS = TILE_STEP / 10;
     const sf::Vector2f from = cellCenter(cellX, cellY);
     const sf::Vector2f to = cellCenter(cellX + dx, cellY + dy);
 
-    for (int i = 0; i <= steps; ++i) {
-        const float t = static_cast<float>(i) / steps;
+    for (int i = 0; i <= STEPS; ++i) {
+        const float t = static_cast<float>(i) / STEPS;
         const sf::Vector2f pos(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
         if (!canStandAt(pos, map)) return false;
     }
     return true;
 }
 
+// Counts the cells that can be reached on foot from the start
 int Character::floodFillCells(const int startX, const int startY, const Map& map, std::vector<char>& visited) const {
     std::vector stack{startY * map.width + startX};
     visited[stack.back()] = 1;
@@ -240,16 +240,16 @@ int Character::floodFillCells(const int startX, const int startY, const Map& map
         const int y = current / map.width;
 
         for (int k = 0; k < 4; ++k) {
-            constexpr int dy[] = {0, 0, 1, -1};
-            constexpr int dx[] = {1, -1, 0, 0};
+            constexpr int DX[] = {1, -1, 0, 0};
+            constexpr int DY[] = {0, 0, 1, -1};
 
-            const int nx = x + dx[k];
-            const int ny = y + dy[k];
+            const int nx = x + DX[k];
+            const int ny = y + DY[k];
             if (nx < 0 || ny < 0 || nx >= map.width || ny >= map.height) continue;
 
             const int next = ny * map.width + nx;
             if (visited[next]) continue;
-            if (!canWalkToNeighborCell(x, y, dx[k], dy[k], map)) continue;
+            if (!canWalkToNeighborCell(x, y, DX[k], DY[k], map)) continue;
             visited[next] = 1;
             stack.push_back(next);
         }
@@ -289,6 +289,7 @@ bool Character::moveToNearestFreeSpot(const sf::Vector2f target, const Map& map)
 
                 if (visited[cellY * map.width + cellX]) continue;
 
+                // Skips the closed areas, a good spot can reach at least half of the map
                 if (floodFillCells(cellX, cellY, map, visited) * 2 >= standable) {
                     position = cellCenter(cellX, cellY);
                     return true;

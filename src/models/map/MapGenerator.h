@@ -4,6 +4,9 @@
 #include "models/map/Tile.h"
 #include <random>
 
+/** Builds a random map, the same seed always gives the same map */
+
+// Area in tiles
 struct Rect {
     int x = 0;
     int y = 0;
@@ -26,7 +29,7 @@ private:
     static void addRailPaths(Map& map, std::mt19937& rng, const Rect& playZone);
     static void buildHouseFloors(Map& map, std::mt19937& rng, const Rect& playZone);
     static void buildStoneZones(Map& map, std::mt19937& rng, const Rect& playZone);
-    static void correctionsGuardPaths(Map& map, std::mt19937& rng, const Rect& playZone);
+    static void repairGuardPaths(Map& map, std::mt19937& rng, const Rect& playZone);
     static void buildHouseWalls(Map& map, std::mt19937& rng, const Rect& playZone);
     static void addHousePaths(Map& map, std::mt19937& rng, const Rect& playZone);
     static void addHouseDoors(Map& map, std::mt19937& rng, const Rect& playZone);

@@ -1,10 +1,11 @@
 #include "models/map/MapGenerator.h"
+
 #include "models/map/Tiles.h"
 
-#include <functional>
+/** Fence around the play zone and vegetation outside of it */
 
 namespace {
-    constexpr int WATCHTOWER_STRIDE = 6; // Distance between two watch towers
+    constexpr int WATCHTOWER_STRIDE = 6;
 }
 
 void MapGenerator::buildMapBorder(Map& map, std::mt19937& rng, const int margin) {
@@ -13,12 +14,10 @@ void MapGenerator::buildMapBorder(Map& map, std::mt19937& rng, const int margin)
     const int x1 = map.width - 1 - margin;
     const int y1 = map.height - 1 - margin;
 
-    const std::function isCorner = [&](const int x, const int y) {
+    const auto isCorner = [&](const int x, const int y) {
         return (x == x0 || x == x1) && (y == y0 || y == y1);
     };
 
-
-    // TOP / BOTTOM walls
     for (int x = x0; x <= x1; ++x) {
         for (const int y : {y0, y1}) {
             const bool tower = isCorner(x, y) || (x - x0) % WATCHTOWER_STRIDE == 0;
@@ -26,11 +25,10 @@ void MapGenerator::buildMapBorder(Map& map, std::mt19937& rng, const int margin)
             GameMap::Tile t = tower ? Tiles::WATCHTOWER : Tiles::WALL_BARBED_WIRE;
             if (!tower) t.modifier.rotation = 0;
 
-            addTile(map, x, y, t, GameMap::ZIndex::Layer3);
+            addTile(map, x, y, t, GameMap::ZIndex::LAYER_3);
         }
     }
 
-    // LEFT / RIGHT walls
     for (int y = y0 + 1; y < y1; ++y) {
         for (const int x : {x0, x1}) {
             const bool tower = (y - y0) % WATCHTOWER_STRIDE == 0;
@@ -38,18 +36,16 @@ void MapGenerator::buildMapBorder(Map& map, std::mt19937& rng, const int margin)
             GameMap::Tile t = tower ? Tiles::WATCHTOWER : Tiles::WALL_BARBED_WIRE;
             if (!tower) t.modifier.rotation = 90;
 
-            addTile(map, x, y, t, GameMap::ZIndex::Layer3);
+            addTile(map, x, y, t, GameMap::ZIndex::LAYER_3);
         }
     }
 
-
-    // Vegetation in the border map
     std::uniform_real_distribution chance(0.f, 1.f);
     std::uniform_int_distribution angleDist(0, 3);
     std::uniform_real_distribution offsetDist(-20.f, 20.f);
     std::uniform_real_distribution scaleDist(0.8f, 1.2f);
 
-    constexpr GameMap::Tile vegetationProps[] = {
+    constexpr GameMap::Tile VEGETATION[] = {
         Tiles::PROP_TREE,
         Tiles::PROP_BUSH,
         Tiles::PROP_GRASS_TUFT
@@ -69,7 +65,7 @@ void MapGenerator::buildMapBorder(Map& map, std::mt19937& rng, const int margin)
 
             if (chance(rng) < 0.4f) {
                 const int propIndex = propPick(rng);
-                GameMap::Tile tile = vegetationProps[propIndex];
+                GameMap::Tile tile = VEGETATION[propIndex];
 
                 tile.modifier.rotation = angleDist(rng) * 90;
                 tile.modifier.offsetX  = offsetDist(rng);
@@ -77,10 +73,10 @@ void MapGenerator::buildMapBorder(Map& map, std::mt19937& rng, const int margin)
                 tile.modifier.scale    = scaleDist(rng);
 
                 if (propIndex == 0) {
-                    tile.modifier.scale = tile.modifier.scale * 1.5f; // Trees are bigger
-                    addTile(map, x, y, tile, GameMap::ZIndex::Layer2);
+                    tile.modifier.scale = tile.modifier.scale * 1.5f;   // trees are bigger
+                    addTile(map, x, y, tile, GameMap::ZIndex::LAYER_2);
                 } else {
-                    addTile(map, x, y, tile, GameMap::ZIndex::Layer1);
+                    addTile(map, x, y, tile, GameMap::ZIndex::LAYER_1);
                 }
             }
         }

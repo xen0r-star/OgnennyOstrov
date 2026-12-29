@@ -3,22 +3,14 @@
 
 #include <SFML/Graphics.hpp>
 
-enum class PauseAction {
-    None,
-    Resume,
-    Options,
-    Quit
-};
+/** Drawing of the pause menu, on top of the game */
 
 class PauseView {
 public:
-    // Returns the chosen action (or None)
-    PauseAction handleEvent(const sf::Event& event, const sf::RenderWindow& window);
-    void draw(sf::RenderWindow& window, const sf::Font& font) const;
-    void reset(); // Selects "Reprendre" again
+    static constexpr int BUTTON_COUNT = 3;
 
-private:
-    int selection = 0;
+    static sf::FloatRect buttonArea(int index, sf::Vector2f center);
+    void draw(sf::RenderWindow& window, const sf::Font& font, int selection) const;
 };
 
-#endif //OGNENNYOSTROV_PAUSEVIEW_H
+#endif // OGNENNYOSTROV_PAUSEVIEW_H

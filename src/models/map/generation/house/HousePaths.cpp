@@ -1,23 +1,26 @@
 #include "models/map/MapGenerator.h"
+
 #include "models/map/Tiles.h"
 #include <algorithm>
 #include <functional>
+#include <iterator>
 #include <queue>
 #include <random>
 #include <utility>
 #include <vector>
 
-namespace {
-    constexpr int EDGE_MARGIN     = 1;  // Margin between paths and the map border
-    constexpr int FREE_COST       = 3;  // Cost of an empty tile
-    constexpr int OWN_COST        = 1;  // Cost of a tile already used by a house path (reuse)
-    constexpr int NEAR_HOUSE_COST = 2;  // Extra cost for walking along a building wall
-    constexpr int CROSS_COST      = 5;  // Extra cost for crossing a guard path / a rail
-    constexpr int TURN_COST       = 2;  // Extra cost per turn
-    constexpr int LOOP_PERCENT    = 10; // Percent chance of adding an extra link (loop) between two nearby buildings
-    constexpr int LOOP_MAX_DIST   = 14; // Maximum distance (in tiles) for an extra link
+/** Links the houses with paths that go around the obstacles */
 
-    // Tile rotations
+namespace {
+    constexpr int EDGE_MARGIN     = 1;
+    constexpr int FREE_COST       = 3;
+    constexpr int OWN_COST        = 1;   // lower than a free tile, so the paths share their way
+    constexpr int NEAR_HOUSE_COST = 2;
+    constexpr int CROSS_COST      = 5;
+    constexpr int TURN_COST       = 2;
+    constexpr int LOOP_PERCENT    = 10;   // percent chance of a second way between two close houses
+    constexpr int LOOP_MAX_DIST   = 14;
+
     constexpr int ROT_T_MISSING_DOWN  = 0;
     constexpr int ROT_T_MISSING_LEFT  = 90;
     constexpr int ROT_T_MISSING_UP    = 180;
@@ -27,11 +30,10 @@ namespace {
     constexpr int ROT_END_DOWN       = 180;
     constexpr int ROT_END_LEFT       = 270;
 
-    // Stone zone field texture (Layer0)
     constexpr GameMap::Texture STONE_ZONE_TEXTURES[] = {
         Tiles::FLOOR_STONE_PLAIN.texture,
     };
-    // Guard path textures (Layer1)
+
     constexpr GameMap::Texture PATH_TEXTURES[] = {
         Tiles::PATH_STRAIGHT_1.texture,
         Tiles::PATH_CURVE_1.texture,
@@ -42,7 +44,7 @@ namespace {
         Tiles::PATH_STRAIGHT_1_TO_2.texture,
         Tiles::PATH_END.texture,
     };
-    // Rail textures (Layer2)
+
     constexpr GameMap::Texture RAIL_TEXTURES[] = {
         Tiles::RAIL_STRAIGHT.texture,
         Tiles::RAIL_CURVE.texture,
@@ -63,7 +65,6 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
 
     enum Line { GUARD = 1, RAIL = 2 };
 
-    // ---------- 1. Reading the map ----------
     const int W = playZone.w;
     const int H = playZone.h;
     auto idx = [&](const int x, const int y) { return (y - playZone.y) * W + (x - playZone.x); };
@@ -72,38 +73,34 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
                y >= playZone.y + EDGE_MARGIN && y < playZone.y + H - EDGE_MARGIN;
     };
 
-    // Does the tile have a texture from the list on this layer?
     auto hasTexture = [&](const int x, const int y, const int zIndex, const GameMap::Texture* list, const int count) {
         for (const GameMap::Tile& t : map.cells[y][x].layers) {
             if (t.zIndex != zIndex) continue;
             for (int i = 0; i < count; ++i) {
-                if (t.texture.col == list[i].col && t.texture.row == list[i].row) return true;
+                if (sameTexture(t.texture, list[i])) return true;
             }
         }
         return false;
     };
-    constexpr int pathCount  = std::size(PATH_TEXTURES);
-    constexpr int railCount  = std::size(RAIL_TEXTURES);
+    constexpr int PATH_COUNT = std::size(PATH_TEXTURES);
+    constexpr int RAIL_COUNT = std::size(RAIL_TEXTURES);
 
-    // Existing lines (guard paths, rails)
     std::vector<unsigned char> lineKind(W * H, 0);
     for (int y = playZone.y; y < playZone.y + H; ++y) {
         for (int x = playZone.x; x < playZone.x + W; ++x) {
-            if (hasTexture(x, y, GameMap::ZIndex::Layer1, PATH_TEXTURES, pathCount)) lineKind[idx(x, y)] |= GUARD;
-            if (hasTexture(x, y, GameMap::ZIndex::Layer2, RAIL_TEXTURES, railCount)) lineKind[idx(x, y)] |= RAIL;
+            if (hasTexture(x, y, GameMap::ZIndex::LAYER_1, PATH_TEXTURES, PATH_COUNT)) lineKind[idx(x, y)] |= GUARD;
+            if (hasTexture(x, y, GameMap::ZIndex::LAYER_2, RAIL_TEXTURES, RAIL_COUNT)) lineKind[idx(x, y)] |= RAIL;
         }
     }
 
-    // Stone zone: impassable for house paths
-    constexpr int stoneZoneCount = std::size(STONE_ZONE_TEXTURES);
+    constexpr int STONE_ZONE_COUNT = std::size(STONE_ZONE_TEXTURES);
     std::vector<unsigned char> stoneZone(W * H, 0);
     for (int y = playZone.y; y < playZone.y + H; ++y) {
         for (int x = playZone.x; x < playZone.x + W; ++x) {
-            if (hasTexture(x, y, GameMap::ZIndex::Layer0, STONE_ZONE_TEXTURES, stoneZoneCount)) stoneZone[idx(x, y)] = 1;
+            if (hasTexture(x, y, GameMap::ZIndex::LAYER_0, STONE_ZONE_TEXTURES, STONE_ZONE_COUNT)) stoneZone[idx(x, y)] = 1;
         }
     }
 
-    // ---------- 2. Buildings ----------
     struct Anchor { int x, y, outDir; };
     struct House {
         int x, y, w, h;
@@ -112,8 +109,7 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
     std::vector<House> houses;
     std::vector<int> houseId(W * H, -1);
 
-    // Buildings come from map.houses (filled by buildHouseFloors)
-    for (const GameMap::HouseInfo & hi : map.houses) {
+    for (const GameMap::HouseInfo& hi : map.houses) {
         if (hi.w < 3 || hi.h < 3) continue;
 
         const int id = static_cast<int>(houses.size());
@@ -129,7 +125,6 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
     const int n = static_cast<int>(houses.size());
     if (n < 2) return;
 
-    // Tiles next to a building (to avoid walking along walls)
     std::vector<unsigned char> nearHouse(W * H, 0);
     for (const House& hs : houses) {
         for (int yy = hs.y - 1; yy <= hs.y + hs.h; ++yy) {
@@ -140,7 +135,7 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
         }
     }
 
-    // Anchor points: tiles in front of the walls (no corners). outDir = direction pointing away from the building.
+    // Tiles in front of the walls where a path can start, outDir goes away from the house
     auto addAnchor = [&](House& hs, const int ax, const int ay, const int outDir) {
         if (!inZone(ax, ay)) return;
         const int i = idx(ax, ay);
@@ -149,17 +144,16 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
     };
     for (House& hs : houses) {
         for (int i = 1; i < hs.w - 1; ++i) {
-            addAnchor(hs, hs.x + i, hs.y - 1,     0); // in front of the top wall
-            addAnchor(hs, hs.x + i, hs.y + hs.h,  2); // in front of the bottom wall
+            addAnchor(hs, hs.x + i, hs.y - 1,     0);
+            addAnchor(hs, hs.x + i, hs.y + hs.h,  2);
         }
         for (int j = 1; j < hs.h - 1; ++j) {
-            addAnchor(hs, hs.x + hs.w, hs.y + j,  1); // in front of the right wall
-            addAnchor(hs, hs.x - 1,    hs.y + j,  3); // in front of the left wall
+            addAnchor(hs, hs.x + hs.w, hs.y + j,  1);
+            addAnchor(hs, hs.x - 1,    hs.y + j,  3);
         }
     }
 
-    // ---------- 3. Which houses to connect? ----------
-    // Manhattan distance between two building rectangles
+    // Tiles between two houses
     auto gapDist = [&](const House& a, const House& b) {
         const int dx = std::max(0, std::max(a.x - (b.x + b.w), b.x - (a.x + a.w)));
         const int dy = std::max(0, std::max(a.y - (b.y + b.h), b.y - (a.y + a.h)));
@@ -171,16 +165,19 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
     std::vector<char> inTree(n, 0);
     inTree[0] = 1;
 
-    // Minimum spanning tree (Prim): everything is connected, closest first
+    // Prim, every house is linked and the closest ones come first
     for (int step = 1; step < n; ++step) {
-        // Shortest link between a house in the tree and one outside it
         int best = 1 << 30, bestA = -1, bestB = -1;
         for (int a = 0; a < n; ++a) {
             if (!inTree[a]) continue;
             for (int b = 0; b < n; ++b) {
                 if (inTree[b]) continue;
                 const int d = gapDist(houses[a], houses[b]);
-                if (d < best) { best = d; bestA = a; bestB = b; }
+                if (d < best) {
+                    best = d;
+                    bestA = a;
+                    bestB = b;
+                }
             }
         }
         inTree[bestB] = 1;
@@ -188,7 +185,6 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
         linked[bestA * n + bestB] = linked[bestB * n + bestA] = 1;
     }
 
-    // A few extra links to create loops
     std::uniform_int_distribution<int> percent(0, 99);
     for (int a = 0; a < n; ++a) {
         for (int b = a + 1; b < n; ++b) {
@@ -200,8 +196,7 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
         }
     }
 
-    // ---------- 4. Routing the links ----------
-    // edge[]: direction bits in which the path continues from each tile. 0 = no path.
+    // Directions where the path continues from each tile, 0 when there is no path
     std::vector<unsigned char> edge(W * H, 0);
     std::vector<unsigned char> targetDoor(W * H, 0);
 
@@ -209,10 +204,10 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
     std::vector dist(W * H * 4, INF);
     std::vector prev(W * H * 4, -1);
 
-    // Can a path cross a guard path / rail here? Only straight across, never along it.
+    // A path or a rail can only be crossed straight, never followed
     auto canCross = [&](const int x, const int y, const int d) {
         const int kind = lineKind[idx(x, y)];
-        if (kind == (GUARD | RAIL)) return false; // intersection of two lines: avoid
+        if (kind == (GUARD | RAIL)) return false;
         const bool horizontal = (d % 2 == 1);
         const int ax = horizontal ? 1 : 0;
         const int ay = horizontal ? 0 : 1;
@@ -225,14 +220,13 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
         return true;
     };
 
-    // Does the tile already hold a path (house path or guard path)?
     auto isPathCell = [&](const int x, const int y) {
         if (x < playZone.x || y < playZone.y || x >= playZone.x + W || y >= playZone.y + H) return false;
         const int i = idx(x, y);
         return edge[i] != 0 || (lineKind[i] & GUARD) != 0;
     };
 
-    // Would this tile complete a 2x2 block of path? (s = current state, its last tiles count too)
+    // Avoids 2x2 blocks of path, s is the current state and its last tiles count too
     auto makesBlock = [&](const int nx, const int ny, const int s) {
         int chain[3] = { -1, -1, -1 };
         int t = s;
@@ -246,7 +240,6 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
             const int i = idx(x, y);
             return chain[0] == i || chain[1] == i || chain[2] == i;
         };
-        // The 4 possible 2x2 squares containing the tile
         for (int ox = -1; ox <= 0; ++ox) {
             for (int oy = -1; oy <= 0; ++oy) {
                 bool full = true;
@@ -255,7 +248,10 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
                         const int x = nx + ox + i;
                         const int y = ny + oy + j;
                         if (x == nx && y == ny) continue;
-                        if (!occupied(x, y)) { full = false; break; }
+                        if (!occupied(x, y)) {
+                            full = false;
+                            break;
+                        }
                     }
                 }
                 if (full) return true;
@@ -264,7 +260,7 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
         return false;
     };
 
-    // Dijkstra for each link: find the cheapest route between the two houses
+    // Dijkstra, a state is a cell times 4 plus a direction
     for (const auto& [a, b] : links) {
         const House& from = houses[a];
         const House& to   = houses[b];
@@ -285,7 +281,7 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
             if (edge[ai] == 0 && makesBlock(an.x, an.y, -1)) continue;
             const int s = ai * 4 + an.outDir;
             dist[s] = 0;
-            queue.emplace( 0, s );
+            queue.emplace(0, s);
         }
 
         int goal = -1;
@@ -299,11 +295,13 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
             const int cx   = playZone.x + cell % W;
             const int cy   = playZone.y + cell / W;
 
-            if (targetDoor[cell]) { goal = s; break; } // reached the target house
+            if (targetDoor[cell]) {
+                goal = s;
+                break;
+            }
 
-            const bool onLine = lineKind[cell] != 0; // no turning while on a guard path / rail
+            const bool onLine = lineKind[cell] != 0;   // no turn on a path or a rail
             for (int turn = 0; turn < 3; ++turn) {
-                // straight, right, left
                 const int nd = (turn == 0) ? d : (turn == 1 ? (d + 1) & 3 : (d + 3) & 3);
                 if (onLine && nd != d) continue;
 
@@ -331,14 +329,13 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
                 if (nc < dist[ns]) {
                     dist[ns] = nc;
                     prev[ns] = s;
-                    queue.emplace( nc, ns );
+                    queue.emplace(nc, ns);
                 }
             }
         }
 
         if (goal < 0) continue;
 
-        // Rebuild the route from goal back to start
         std::vector<int> states;
         for (int s = goal; s != -1; s = prev[s]) states.push_back(s);
         std::reverse(states.begin(), states.end());
@@ -356,7 +353,7 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
         edge[goal >> 2] |= targetDoor[goal >> 2];
     }
 
-    // ---------- 5. Merging thin / thick paths ----------
+    // A thin path next to a thick one becomes thick, and this can spread to its neighbors
     std::vector<unsigned char> thick(W * H, 0);
     for (bool changed = true; changed;) {
         changed = false;
@@ -374,7 +371,7 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
                     const int ni = idx(nx, ny);
                     if ((lineKind[ni] & GUARD) || thick[ni]) touching |= (1 << d);
                 }
-                if (touching == 0) continue; // nothing thick nearby
+                if (touching == 0) continue;
 
                 thick[i] = 1;
                 edge[i] |= static_cast<unsigned char>(touching);
@@ -382,19 +379,18 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
                     if (!(touching & (1 << d))) continue;
                     edge[idx(x + DX[d], y + DY[d])] |= static_cast<unsigned char>(1 << ((d + 2) & 3));
                 }
-                changed = true; // thickness may spread further, so loop again
+                changed = true;
             }
         }
     }
 
-    // ---------- 6. Placing the tiles ----------
     for (int y = playZone.y; y < playZone.y + H; ++y) {
         for (int x = playZone.x; x < playZone.x + W; ++x) {
             const int i = idx(x, y);
             int mask = edge[i];
             if (mask == 0) continue;
 
-            // A crossed guard path becomes a junction: keep its own directions
+            // A crossed guard path becomes a junction and keeps its own directions
             if (lineKind[i] & GUARD) {
                 for (int d = 0; d < 4; ++d) {
                     const int nx = x + DX[d];
@@ -404,12 +400,11 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
                 }
             }
 
-            // Thick (style 2), thin (style 1)
             const bool isThick = thick[i] || (lineKind[i] & GUARD);
             const GameMap::Tile straight = isThick ? Tiles::PATH_STRAIGHT_2 : Tiles::PATH_STRAIGHT_1;
             const GameMap::Tile curve    = isThick ? Tiles::PATH_CURVE_2    : Tiles::PATH_CURVE_1;
 
-            // Is the neighbour in direction d a style 2 tile (straight or curve only, not a junction)?
+            // Only a straight or a curve, a junction does not need a transition tile
             auto isStyle2Link = [&](const int d) {
                 const int nx = x + DX[d];
                 const int ny = y + DY[d];
@@ -429,22 +424,22 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
                 }
 
                 const int bits = (nMask & UP ? 1 : 0) + (nMask & RIGHT ? 1 : 0) + (nMask & DOWN ? 1 : 0) + (nMask & LEFT ? 1 : 0);
-                return bits == 2; // straight or curve (3 or 4 bits = junction, 1 bit = end)
+                return bits == 2;
             };
 
             GameMap::Tile tile;
             bool placed = false;
 
-            // Style 1 straight touching a style 2 tile: use the transition tile (PATH_STRAIGHT_1_TO_2)
+            // A thin tile next to a thick one uses the transition tile
             if (!isThick && (mask == (UP | DOWN) || mask == (LEFT | RIGHT))) {
-                const int dA = (mask == (UP | DOWN)) ? 2 : 1; // DOWN / RIGHT
-                const int dB = (dA + 2) & 3;                  // opposite
+                const int dA = (mask == (UP | DOWN)) ? 2 : 1;
+                const int dB = (dA + 2) & 3;
                 const bool a = isStyle2Link(dA);
                 const bool b = isStyle2Link(dB);
 
                 if (a != b) {
-                    const int d2 = a ? dA : dB; // direction of the style 2 side
-                    constexpr int ROT_TO_2[4] = { 180, 270, 0, 90 }; // style 2 side: UP, RIGHT, DOWN, LEFT
+                    const int d2 = a ? dA : dB;
+                    constexpr int ROT_TO_2[4] = { 180, 270, 0, 90 };   // rotation when the thick side is up, right, down or left
                     tile = Tiles::PATH_STRAIGHT_1_TO_2;
                     tile.modifier.rotation = ROT_TO_2[d2];
                     placed = true;
@@ -474,18 +469,15 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
                     default: continue;
                 }
             }
-            addTile(map, x, y, tile, GameMap::ZIndex::Layer1);
+            addTile(map, x, y, tile, GameMap::ZIndex::LAYER_1);
         }
     }
 
-    // ---------- 7. Size transition (PATH_STRAIGHT_1_TO_2) ----------
-    auto sameTex = [](const GameMap::Texture& a, const GameMap::Texture& b) {
-        return a.col == b.col && a.row == b.row;
-    };
+    // Thick tiles next to a single junction also use the transition tile
     auto pathTexture = [&](const int x, const int y, GameMap::Texture& out) {
         if (x < playZone.x || y < playZone.y || x >= playZone.x + W || y >= playZone.y + H) return false;
         for (const GameMap::Tile& t : map.cells[y][x].layers) {
-            if (t.zIndex != GameMap::ZIndex::Layer1) continue;
+            if (t.zIndex != GameMap::ZIndex::LAYER_1) continue;
             out = t.texture;
             return true;
         }
@@ -494,7 +486,7 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
     auto isJunction = [&](const int x, const int y) {
         GameMap::Texture tex;
         return pathTexture(x, y, tex) &&
-               (sameTex(tex, Tiles::PATH_T_JUNCTION.texture) || sameTex(tex, Tiles::PATH_CROSSROADS.texture));
+               (sameTexture(tex, Tiles::PATH_T_JUNCTION.texture) || sameTexture(tex, Tiles::PATH_CROSSROADS.texture));
     };
 
     struct Transition { int x, y, rotation; };
@@ -503,31 +495,30 @@ void MapGenerator::addHousePaths(Map& map, std::mt19937& rng, const Rect& playZo
         for (int x = playZone.x; x < playZone.x + W; ++x) {
             GameMap::Texture tex;
             if (!pathTexture(x, y, tex)) continue;
-            const bool isStyle1 = sameTex(tex, Tiles::PATH_STRAIGHT_1.texture);
-            const bool isStyle2 = sameTex(tex, Tiles::PATH_STRAIGHT_2.texture);
+            const bool isStyle1 = sameTexture(tex, Tiles::PATH_STRAIGHT_1.texture);
+            const bool isStyle2 = sameTexture(tex, Tiles::PATH_STRAIGHT_2.texture);
             if (!isStyle1 && !isStyle2) continue;
 
-            // Axis of the straight tile (direction indexes: 0 = up, 1 = right, 2 = down, 3 = left)
             int rot = 0;
             for (const GameMap::Tile& t : map.cells[y][x].layers) {
-                if (t.zIndex == GameMap::ZIndex::Layer1) rot = ((t.modifier.rotation % 360) + 360) % 360;
+                if (t.zIndex == GameMap::ZIndex::LAYER_1) rot = ((t.modifier.rotation % 360) + 360) % 360;
             }
 
             const int dA = (rot % 180 == 0) ? 0 : 1;
             const int dB = (dA + 2) & 3;
             const bool jA = isJunction(x + DX[dA], y + DY[dA]);
             const bool jB = isJunction(x + DX[dB], y + DY[dB]);
-            if (jA == jB) continue; // no junction, or one on each side: nothing to do
+            if (jA == jB) continue;
             if (!isStyle2) continue;
 
             const int dJunction = jA ? dA : dB;
-            transitions.push_back({ x, y, dJunction * 90 }); // big side: up 0, right 90, down 180, left 270
+            transitions.push_back({ x, y, dJunction * 90 });
         }
     }
 
     for (const auto& [x, y, rotation] : transitions) {
         GameMap::Tile tile = Tiles::PATH_STRAIGHT_1_TO_2;
         tile.modifier.rotation = rotation;
-        addTile(map, x, y, tile, GameMap::ZIndex::Layer1);
+        addTile(map, x, y, tile, GameMap::ZIndex::LAYER_1);
     }
 }

@@ -8,17 +8,11 @@
 #include <random>
 #include <vector>
 
-// Everything the weapons create in the world (model only, CombatView draws it)
+/** Everything the weapons create in the world, like bullets, explosions and mines */
+
 class Combat {
 public:
     using Style = Weapons::AttackStyle;
-
-    // What Game knows about the weapon sprite (px)
-    struct Geometry {
-        float forward = 0.f;    // center of the player -> tip of the weapon
-        float lateral = 0.f;    // weapon axis, to the right of the player
-        bool blocked = false;   // weapon raised against a wall: no attack
-    };
 
     struct Projectile {
         Style style = Style::Bullet;
@@ -29,11 +23,11 @@ public:
         float life = 1.f;
         float damage = 0.f;
         float blast = 0.f;
-        float accel = 0.f;          // rocket
-        float maxSpeed = 0.f;       // rocket
-        float flightTime = 0.f;     // thrown objects only move during this time
+        float accel = 0.f;
+        float maxSpeed = 0.f;
+        float flightTime = 0.f;   // thrown objects stop moving after this time
         float fuse = 0.f;
-        float spin = 0.f;           // radians
+        float spin = 0.f;
         float spinRate = 0.f;
         float trailTimer = 0.f;
     };
@@ -43,58 +37,76 @@ public:
     struct Effect {
         EffectKind kind = EffectKind::Spark;
         sf::Vector2f position;
-        sf::Vector2f target;        // Bolt: other end
+        sf::Vector2f target;   // other end of a bolt
         float radius = 0.f;
         float age = 0.f;
         float duration = 1.f;
-        float angle = 0.f;          // degrees
-        float arc = 0.f;            // degrees, 0 = thrust
+        float angle = 0.f;
+        float arc = 0.f;   // 0 for a stab
         unsigned seed = 0;
-        float damage = 0.f;         // Fire: damage per second
+        float damage = 0.f;   // per second for a fire
     };
 
-    struct Placed {                 // mine or C4 on the ground
+    // Mine or C4 on the ground
+    struct Placed {
         Style style = Style::Mine;
         int weaponIndex = -1;
         sf::Vector2f position;
-        float rotation = 0.f;       // degrees
+        float rotation = 0.f;
         float age = 0.f;
         float armTime = 0.f;
         float blast = 0.f;
         float damage = 0.f;
     };
 
-    // hurtsOwner: also hurts the one who used the weapon (mines)
-    struct Blast { sf::Vector2f position; float radius; float damage; bool hurtsOwner; };
-    struct MeleeHit { sf::Vector2f origin; sf::Vector2f direction; float reach; float arc; float damage; };
+    // A mine also hurts the one who placed it
+    struct Blast {
+        sf::Vector2f position;
+        float radius;
+        float damage;
+        bool hurtsOwner;
+    };
 
-    static constexpr float MINE_TRIGGER_RADIUS = 26.f;   // px
-    static constexpr float THROW_MIN_DISTANCE = 80.f;    // px
+    struct MeleeHit {
+        sf::Vector2f origin;
+        sf::Vector2f direction;
+        float reach;
+        float arc;
+        float damage;
+    };
+
+    static constexpr float MINE_TRIGGER_RADIUS = 26.f;
+    static constexpr float THROW_MIN_DISTANCE = 80.f;
     static constexpr std::size_t MAX_EFFECTS = 900;
 
-    static float meleeDuration(const Weapons::Weapon& weapon);   // seconds, also used by the player animation
+    // Duration of the attack in seconds, the animation uses it too
+    static float meleeDuration(const Weapons::Weapon& weapon);
 
     void clear();
-    void update(sf::Time dt, Character& prisoner, const Map& map, const Geometry& geometry);
-    sf::Vector2f shakeOffset();   // camera shake near explosions
+    void update(sf::Time dt, Character& prisoner, const Map& map);
+    sf::Vector2f shakeOffset();
 
-    // Projectiles that touch this circle hit it: they disappear (rockets explode)
-    // Returns the damage they do
+    // Removes the projectiles inside this circle and returns their damage
     float hitCharacter(sf::Vector2f center, float radius);
 
-    // Explodes the armed mines that are under this position
     void triggerMines(sf::Vector2f position);
 
-    // Is there a smoke cloud between these two points?
     [[nodiscard]] bool smokeBetween(sf::Vector2f from, sf::Vector2f to) const;
 
     [[nodiscard]] const std::vector<Projectile>& projectiles() const { return projectileList; }
     [[nodiscard]] const std::vector<Effect>& effects() const { return effectList; }
     [[nodiscard]] const std::vector<Placed>& placed() const { return placedList; }
-    [[nodiscard]] const std::vector<Blast>& blasts() const { return blastList; }          // this frame
-    [[nodiscard]] const std::vector<MeleeHit>& meleeHits() const { return meleeList; }    // this frame
+    [[nodiscard]] const std::vector<Blast>& blasts() const { return blastList; }
+    [[nodiscard]] const std::vector<MeleeHit>& meleeHits() const { return meleeList; }
 
 private:
+    // Place of the muzzle from the center of the character
+    struct Geometry {
+        float forward = 0.f;
+        float lateral = 0.f;
+        bool blocked = false;
+    };
+
     std::vector<Projectile> projectileList;
     std::vector<Effect> effectList;
     std::vector<Placed> placedList;
@@ -108,7 +120,7 @@ private:
     Effect makeEffect(EffectKind kind, sf::Vector2f position, float radius, float duration);
     std::size_t countPlaced(Style style) const;
 
-    static float lengthOf(sf::Vector2f v);
+    static Geometry weaponGeometry(const Character& prisoner);
     static sf::Vector2f rotated(sf::Vector2f v, float degrees);
     static bool isThrown(Style style);
     static sf::Vector2f safeMuzzle(sf::Vector2f center, sf::Vector2f target, const Map& map);

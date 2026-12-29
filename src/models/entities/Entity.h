@@ -1,24 +1,28 @@
-#pragma once
+#ifndef OGNENNYOSTROV_ENTITY_H
+#define OGNENNYOSTROV_ENTITY_H
+
 #include <SFML/System/Time.hpp>
 #include <SFML/System/Vector2.hpp>
-#include <algorithm>
+
+/** Base of everything that lives and moves on the map */
 
 struct Map;
 
 class Entity {
 public:
-    explicit Entity(sf::Vector2f position) : position(position) {}
     virtual ~Entity() = default;
 
+    virtual void update(sf::Time dt, const Map& map) = 0;
+    void takeDamage(float amount);
+
     [[nodiscard]] bool isAlive() const { return health > 0.f; }
-    void takeDamage(float amount) { health = std::max(0.f, health - amount); }
     [[nodiscard]] float getHealth() const { return health; }
     [[nodiscard]] const sf::Vector2f& getPosition() const { return position; }
 
-    virtual void update(sf::Time dt, const Map& map) = 0;
-
 protected:
-    sf::Vector2f position;
+    sf::Vector2f position{0.f, 0.f};
     float health = 100.f;
     float speed = 400.f;
 };
+
+#endif // OGNENNYOSTROV_ENTITY_H

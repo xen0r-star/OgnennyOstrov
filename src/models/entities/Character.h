@@ -1,70 +1,73 @@
-#ifndef OGNENNYOSTROV_PRISONER_H
-#define OGNENNYOSTROV_PRISONER_H
+#ifndef OGNENNYOSTROV_CHARACTER_H
+#define OGNENNYOSTROV_CHARACTER_H
 
-#include <SFML/System/Vector2.hpp>
-#include <SFML/System/Time.hpp>
 #include "core/Config.h"
 #include "models/entities/Entity.h"
 #include "models/map/Tile.h"
 #include "models/weapons/Weapons.h"
+#include <SFML/System/Time.hpp>
+#include <SFML/System/Vector2.hpp>
 #include <vector>
+
+/** Body shared by the player, the bots and the guardians */
 
 class Character : public Entity {
 public:
-    explicit Character(sf::Vector2f position);
+    static constexpr float MAX_HEALTH = 100.f;
+
+    // Has to be longer than the longest weapon
+    static constexpr float WALL_PROBE_LENGTH = 260.f;
+
+    void update(sf::Time dt, const Map& map) override;
 
     void setDirection(sf::Vector2f newDirection);
     void setAimDirection(sf::Vector2f newAimDirection);
-    void update(sf::Time dt, const Map& map) override;
-    bool moveToNearestFreeSpot(sf::Vector2f target, const Map& map);
-    [[nodiscard]] int getWeapon() const { return weapon; }   // index in Weapons::ALL, -1 = bare hands
-    void setWeapon(int w);
-    [[nodiscard]] const Weapons::Weapon* getWeaponType() const;   // nullptr = bare hands
+    [[nodiscard]] const sf::Vector2f& getAimDirection() const { return aimDirection; }
+    [[nodiscard]] float getAimDistance() const { return aimDistance; }
+
+    // Index in the list of all weapons, -1 for bare hands
+    void setWeapon(int index);
+    [[nodiscard]] int getWeapon() const { return weapon; }
+    [[nodiscard]] const Weapons::Weapon* getWeaponType() const;
 
     void setTrigger(bool held);
-    [[nodiscard]] bool wantsToFire() const;   // held (automatic) or freshly pressed
-    [[nodiscard]] bool canFire() const;       // no cooldown, no reload, ammo left
+    [[nodiscard]] bool isTriggerHeld() const { return triggerHeld; }
+    [[nodiscard]] bool wantsToFire() const;
+    [[nodiscard]] bool canFire() const;
     void onFired();
-    void onDetonated(float cooldown);         // C4: no ammo used
+    void onDetonated(float cooldown);
     void startReload();
 
     [[nodiscard]] int getAmmo() const { return weaponState.ammo; }
     [[nodiscard]] bool isReloading() const { return weaponState.reload > 0.f; }
-    [[nodiscard]] float getReloadProgress() const;   // 0..1
-    [[nodiscard]] float getShotAge() const { return shotAge; }       // seconds since the last attack
+    [[nodiscard]] float getReloadProgress() const;
+    [[nodiscard]] float getShotAge() const { return shotAge; }
     [[nodiscard]] int getShotCount() const { return shotCount; }
-    [[nodiscard]] bool isTriggerHeld() const { return triggerHeld; }
-    [[nodiscard]] float getAimDistance() const { return aimDistance; }   // player -> mouse (px)
 
-    // Distance (px) to the first wall in the aim direction, WALL_PROBE_LENGTH if none
+    // Distance to the first wall in the aim direction
     [[nodiscard]] float getWallDistance() const { return wallDistance; }
 
-    static constexpr float WALL_PROBE_LENGTH = 260.f;   // longer than the longest weapon
-
-    // Distance (px) to the first obstacle along `direction` (length 1), `maxDistance` if none
+    // Distance to the first wall, or maxDistance if there is none
     static float castRay(sf::Vector2f origin, sf::Vector2f direction, float maxDistance, const Map& map);
 
-    [[nodiscard]] const sf::Vector2f& getAimDirection() const;
-    [[nodiscard]] bool isHidden(const Map& map) const;
-
-    // Collisions between characters
     static constexpr float getRadius() { return HITBOX_RADIUS; }
     static bool canStandAt(sf::Vector2f pos, const Map& map);
+    [[nodiscard]] bool isHidden(const Map& map) const;
+
+    // Returns the move that was really done, walls can block a part of it
     sf::Vector2f pushBy(sf::Vector2f offset, const Map& map);
+    bool moveToNearestFreeSpot(sf::Vector2f target, const Map& map);
 
-    // Health
-    static constexpr float MAX_HEALTH = 100.f;
-
-    // Position reveal: a revealed prisoner is shown to everyone, even through walls
-    void reveal();                                   // shows his position for REVEAL_DURATION
-    void spot();                                     // a warden saw him: reveal + SPOT_COOLDOWN without being spotted
+    void reveal();
+    void spot();
     [[nodiscard]] bool isRevealed() const { return revealTime > 0.f; }
-    [[nodiscard]] bool justRevealed() const { return revealTime >= REVEAL_DURATION; }   // reveal() vient d'être appelé
+    [[nodiscard]] bool justRevealed() const { return revealTime >= REVEAL_DURATION; }
     [[nodiscard]] bool canBeSpotted() const { return spotCooldown <= 0.f; }
 
 private:
-    static constexpr float HITBOX_RADIUS = 30.f; // 60 px
-    static constexpr float WALL_PROBE_SPREAD = 15.f; // px between the 3 wall rays
+    static constexpr float HITBOX_RADIUS = 30.f;
+    static constexpr float WALL_PROBE_SPREAD = 15.f;
+    static constexpr float NO_SHOT_YET = 100.f;
 
     void updateWallDistance(const Map& map);
     void updateWeapon(float seconds);
@@ -76,20 +79,19 @@ private:
 
     sf::Vector2f direction{0.f, 0.f};
     sf::Vector2f aimDirection{0.f, 1.f};
-    int weapon = -1;   // -1 = mains nues
+    float aimDistance = 0.f;
     float wallDistance = WALL_PROBE_LENGTH;
 
-    static constexpr float NO_SHOT_YET = 100.f;   // shotAge when nothing was fired
-
+    int weapon = -1;
     Weapons::WeaponState weaponState;
     bool triggerHeld = false;
-    bool triggerPressed = false;     // pressed and not used yet
+    bool triggerPressed = false;   // pressed but not used by a shot yet
     float reloadDuration = 0.f;
     float shotAge = NO_SHOT_YET;
     int shotCount = 0;
-    float aimDistance = 0.f;
-    float revealTime = 0.f;     // time left during which his position is shown (s)
-    float spotCooldown = 0.f;   // time left before a warden can spot him again (s)
+
+    float revealTime = 0.f;
+    float spotCooldown = 0.f;
 };
 
-#endif // OGNENNYOSTROV_PRISONER_H
+#endif // OGNENNYOSTROV_CHARACTER_H
