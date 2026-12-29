@@ -26,7 +26,7 @@ public:
     void explore(sf::Vector2f chest, const Map& map);
     void avoid(sf::Vector2f guardian);
 
-    [[nodiscard]] bool isIdle() const { return state == BotState::Patrol && exploreDelay <= 0.f; }
+    [[nodiscard]] bool isIdle() const { return m_state == BotState::Patrol && m_exploreDelay <= 0.f; }
     [[nodiscard]] bool sees(const Character& target, const Map& map, bool smoke) const;
 
 private:
@@ -47,28 +47,28 @@ private:
     [[nodiscard]] float shootRange() const;
     [[nodiscard]] bool isWeak() const;
 
-    BotType type = BotType::Patrol;
-    std::mt19937 rng;
+    BotType m_type;
+    std::mt19937 m_rng;
 
-    const Character* target = nullptr;
-    bool targetInSmoke = false;
+    const Character* m_target;
+    bool m_targetInSmoke;
 
-    BotState state = BotState::Patrol;
-    float timeInState = 0.f;
-    sf::Vector2f facing{0.f, 1.f};
-    sf::Vector2f lastSeen;
-    sf::Vector2f danger;
-    bool trigger = false;
-    float shotTimer = 0.f;
+    BotState m_state;
+    float m_timeInState;
+    sf::Vector2f m_facing;
+    sf::Vector2f m_lastSeen;
+    sf::Vector2f m_danger;
+    bool m_trigger;
+    float m_shotTimer;
 
-    sf::Vector2f patrolPoint;
-    bool hasPatrolPoint = false;
-    float patrolTime = 0.f;
-    float pause = 0.f;
+    sf::Vector2f m_patrolPoint;
+    bool m_hasPatrolPoint;
+    float m_patrolTime;
+    float m_pause;
 
-    std::vector<sf::Vector2f> path;
-    std::size_t nextPoint = 0;
-    float exploreDelay = 0.f;   // time to wait after a chest he could not reach
+    std::vector<sf::Vector2f> m_path;
+    std::size_t m_nextPoint;
+    float m_exploreDelay;   // time to wait after a chest he could not reach
 };
 
 #endif // OGNENNYOSTROV_BOT_H

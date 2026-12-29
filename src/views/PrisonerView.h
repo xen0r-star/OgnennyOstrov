@@ -19,25 +19,25 @@ public:
     void update(sf::Time dt, const Character& prisoner, bool hidden);
     void draw(sf::RenderWindow& window, const Character& prisoner, int skin) const;
 
-    [[nodiscard]] const sf::Texture& getWeaponTexture() const { return weaponTexture; }
-    [[nodiscard]] float getWeaponTexelScale() const { return weaponTexelScale; }
+    [[nodiscard]] const sf::Texture& getWeaponTexture() const { return m_weaponTexture; }
+    [[nodiscard]] float getWeaponTexelScale() const { return m_weaponTexelScale; }
 
 private:
-    sf::Texture texture;
-    sf::Texture weaponTexture;
-    float weaponTexelScale = 0.f;   // pixels of weapons.png per atlas unit
+    sf::Texture m_texture;
+    sf::Texture m_weaponTexture;
+    float m_weaponTexelScale;   // pixels of weapons.png per atlas unit
 
     static void drawMuzzleFlash(sf::RenderWindow& window, const Weapons::Weapon& weapon, const Character& prisoner,
                                 sf::Vector2f muzzle);
     void drawWeapon(sf::RenderWindow& window, const WeaponAtlas::Sprite& weapon, sf::Vector2f position,
                     float rotation, float lengthScale, sf::Color tint) const;
 
-    sf::Vector2f lastPosition{0.f, 0.f};
-    float moveAmount = 0.f;
-    float walkPhase = 0.f;
-    float idleTime = 0.f;
-    float hideAmount = 0.f;
-    float raiseAmount = 0.f;   // 0 when the weapon is held out, 1 when it is against the body
+    sf::Vector2f m_lastPosition;
+    float m_moveAmount;
+    float m_walkPhase;
+    float m_idleTime;
+    float m_hideAmount;
+    float m_raiseAmount;   // 0 when the weapon is held out, 1 when it is against the body
 };
 
 #endif

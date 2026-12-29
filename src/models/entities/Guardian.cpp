@@ -21,12 +21,13 @@ namespace {
     }
 }
 
-Guardian::Guardian(const sf::Vector2i startCell, const unsigned int seed) {
-    rng.seed(seed);
-    cell = startCell;
-    previousCell = startCell;
-    position = tileCenter(startCell.x, startCell.y);
-}
+Guardian::Guardian(const sf::Vector2i startCell, const unsigned int seed)
+    : Character(tileCenter(startCell.x, startCell.y)),
+      m_rng(seed),
+      m_cell(startCell),
+      m_previousCell(startCell),
+      m_facing(0.f, 1.f),
+      m_time(0.f) {}
 
 bool Guardian::isPathCell(const Map& map, const int x, const int y) {
     if (x < 0 || y < 0 || x >= map.width || y >= map.height) return false;
@@ -45,18 +46,18 @@ bool Guardian::isPathCell(const Map& map, const int x, const int y) {
 }
 
 void Guardian::update(const sf::Time dt, const Map& map) {
-    time += dt.asSeconds();
+    m_time += dt.asSeconds();
 
-    if (length(tileCenter(cell.x, cell.y) - getPosition()) < ARRIVAL_DISTANCE) chooseNextCell(map);
+    if (length(tileCenter(m_cell.x, m_cell.y) - getPosition()) < ARRIVAL_DISTANCE) chooseNextCell(map);
 
-    const sf::Vector2f toTarget = tileCenter(cell.x, cell.y) - getPosition();
+    const sf::Vector2f toTarget = tileCenter(m_cell.x, m_cell.y) - getPosition();
     const float distance = length(toTarget);
-    const sf::Vector2f direction = distance > 0.001f ? toTarget / distance : facing;
+    const sf::Vector2f direction = distance > 0.001f ? toTarget / distance : m_facing;
     setDirection(direction * WALK);
 
     // His head turns left and right while he walks
-    facing = rotate(direction, std::sin(time * LOOK_SPEED) * LOOK_SWEEP);
-    setAimDirection(facing);
+    m_facing = rotate(direction, std::sin(m_time * LOOK_SPEED) * LOOK_SWEEP);
+    setAimDirection(m_facing);
     Character::update(dt, map);
 }
 
@@ -66,20 +67,20 @@ void Guardian::chooseNextCell(const Map& map) {
 
     std::vector<sf::Vector2i> choices;
     for (const sf::Vector2i& step : neighbors) {
-        const sf::Vector2i next = cell + step;
+        const sf::Vector2i next = m_cell + step;
 
-        if (next == previousCell) continue;
+        if (next == m_previousCell) continue;
         if (!isPathCell(map, next.x, next.y)) continue;
         if (!Character::canStandAt(tileCenter(next.x, next.y), map)) continue;
 
         choices.push_back(next);
     }
 
-    if (choices.empty()) choices.push_back(previousCell);
+    if (choices.empty()) choices.push_back(m_previousCell);
 
     std::uniform_int_distribution<std::size_t> pick(0, choices.size() - 1);
-    previousCell = cell;
-    cell = choices[pick(rng)];
+    m_previousCell = m_cell;
+    m_cell = choices[pick(m_rng)];
 }
 
 bool Guardian::detectPrisoner(const Character& target, const Map& map) const {
@@ -93,7 +94,7 @@ bool Guardian::looksAt(const sf::Vector2f point, const float range, const Map& m
     if (distance > range) return false;
 
     const sf::Vector2f direction = toPoint / distance;
-    const float cosAngle = direction.x * facing.x + direction.y * facing.y;
+    const float cosAngle = direction.x * m_facing.x + direction.y * m_facing.y;
     if (cosAngle < std::cos(VIEW_ANGLE / 2.f * DEG_TO_RAD)) return false;
 
     // A shorter ray means that a wall is in between

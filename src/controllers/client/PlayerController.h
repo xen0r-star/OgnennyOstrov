@@ -9,6 +9,8 @@
 
 class PlayerController {
 public:
+    PlayerController();
+
     void update(Character& player, const sf::RenderWindow& window, const sf::View& camera);
 
     // The trigger has to be released once before the next shot
@@ -19,9 +21,9 @@ private:
     void updateAim(Character& player, const sf::RenderWindow& window, const sf::View& camera);
     void updateTrigger(Character& player);
 
-    bool triggerArmed = false;
-    bool usingGamepad = false;
-    sf::Vector2i lastMouse;
+    bool m_triggerArmed;
+    bool m_usingGamepad;
+    sf::Vector2i m_lastMouse;
 };
 
 #endif // OGNENNYOSTROV_PLAYERCONTROLLER_H

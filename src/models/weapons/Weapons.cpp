@@ -8,8 +8,9 @@ namespace Weapons {
         return -1;
     }
 
-    WeaponState::WeaponState(const Weapon& weapon) {
-        type = &weapon;
-        ammo = weapon.magazine;
-    }
+    WeaponState::WeaponState(const Weapon& weapon)
+        : type(&weapon),
+          ammo(weapon.magazine),
+          cooldown(0.f),
+          reload(0.f) {}
 }

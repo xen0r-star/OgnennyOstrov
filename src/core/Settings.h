@@ -3,16 +3,24 @@
 
 /** Choices of the user in the options menu */
 
-struct Settings {
+class Settings {
+public:
     static constexpr int CHARACTER_COUNT = 4;
 
-    int brightness = 100;   // percent, from 20 to 100
-    int volume = 100;       // percent, from 0 to 100
-    int character = 0;
+    Settings();
 
     void changeBrightness(int delta);
     void changeVolume(int delta);
     void changeCharacter(int step);
+
+    [[nodiscard]] int getBrightness() const { return m_brightness; }
+    [[nodiscard]] int getVolume() const { return m_volume; }
+    [[nodiscard]] int getCharacter() const { return m_character; }
+
+private:
+    int m_brightness;   // percent, from 20 to 100
+    int m_volume;       // percent, from 0 to 100
+    int m_character;
 };
 
 #endif // OGNENNYOSTROV_SETTINGS_H

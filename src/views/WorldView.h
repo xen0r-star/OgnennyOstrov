@@ -33,13 +33,13 @@ private:
     static void drawRevealMarker(sf::RenderWindow& window, const Character& target);
     static void drawHealth(sf::RenderWindow& window, const Character& character);
 
-    MapView mapView;
-    CombatView combatView;
-    FogView fogView;
+    MapView m_mapView;
+    CombatView m_combatView;
+    FogView m_fogView;
 
-    PrisonerView playerView;
-    std::vector<OpponentView> opponentViews;   // the index is the id of the opponent
-    std::vector<PrisonerView> guardianViews;
+    PrisonerView m_playerView;
+    std::vector<OpponentView> m_opponentViews;   // the index is the id of the opponent
+    std::vector<PrisonerView> m_guardianViews;
 };
 
 #endif // OGNENNYOSTROV_WORLDVIEW_H

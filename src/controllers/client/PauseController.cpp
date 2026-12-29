@@ -11,8 +11,11 @@ namespace {
     };
 }
 
+PauseController::PauseController()
+    : m_selection(0) {}
+
 void PauseController::reset() {
-    selection = 0;
+    m_selection = 0;
 }
 
 PauseAction PauseController::handleEvent(const sf::Event& event, const sf::RenderWindow& window) {
@@ -21,7 +24,7 @@ PauseAction PauseController::handleEvent(const sf::Event& event, const sf::Rende
     if (event.type == sf::Event::MouseMoved) {
         const sf::Vector2f mouse = mouseToView(window, event.mouseMove.x, event.mouseMove.y);
         for (int i = 0; i < BUTTON_COUNT; i++) {
-            if (PauseView::buttonArea(i, center).contains(mouse)) selection = i;
+            if (PauseView::buttonArea(i, center).contains(mouse)) m_selection = i;
         }
     }
 
@@ -33,9 +36,9 @@ PauseAction PauseController::handleEvent(const sf::Event& event, const sf::Rende
     }
 
     if (event.type == sf::Event::KeyPressed) {
-        if (event.key.code == sf::Keyboard::Down) selection = (selection + 1) % BUTTON_COUNT;
-        if (event.key.code == sf::Keyboard::Up) selection = (selection + BUTTON_COUNT - 1) % BUTTON_COUNT;
-        if (event.key.code == sf::Keyboard::Enter) return BUTTON_ACTIONS[selection];
+        if (event.key.code == sf::Keyboard::Down) m_selection = (m_selection + 1) % BUTTON_COUNT;
+        if (event.key.code == sf::Keyboard::Up) m_selection = (m_selection + BUTTON_COUNT - 1) % BUTTON_COUNT;
+        if (event.key.code == sf::Keyboard::Enter) return BUTTON_ACTIONS[m_selection];
         if (event.key.code == sf::Keyboard::Escape) return PauseAction::Resume;
     }
 

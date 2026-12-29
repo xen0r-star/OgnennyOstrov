@@ -16,7 +16,7 @@ public:
 private:
     enum class Filter { All, RailOnly, NoRail, BushOnly, NoBush };
 
-    sf::Texture texture;
+    sf::Texture m_texture;
 
     void drawPass(sf::RenderWindow& window, const Map& map, int z, Filter filter) const;
     void drawTile(sf::RenderWindow& window, const GameMap::Tile& tile, int x, int y) const;

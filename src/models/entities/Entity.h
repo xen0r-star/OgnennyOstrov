@@ -15,14 +15,16 @@ public:
     virtual void update(sf::Time dt, const Map& map) = 0;
     void takeDamage(float amount);
 
-    [[nodiscard]] bool isAlive() const { return health > 0.f; }
-    [[nodiscard]] float getHealth() const { return health; }
-    [[nodiscard]] const sf::Vector2f& getPosition() const { return position; }
+    [[nodiscard]] bool isAlive() const { return m_health > 0.f; }
+    [[nodiscard]] float getHealth() const { return m_health; }
+    [[nodiscard]] const sf::Vector2f& getPosition() const { return m_position; }
 
 protected:
-    sf::Vector2f position{0.f, 0.f};
-    float health = 100.f;
-    float speed = 400.f;
+    explicit Entity(sf::Vector2f position);
+
+    sf::Vector2f m_position;
+    float m_health;
+    float m_speed;
 };
 
 #endif // OGNENNYOSTROV_ENTITY_H

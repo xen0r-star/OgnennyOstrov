@@ -21,6 +21,8 @@ struct Opponent {
 
 class World {
 public:
+    World();
+
     void start(int seed);
 
     // One frame calls these steps in this order
@@ -35,23 +37,22 @@ public:
     void interact();
     sf::Vector2f getCameraShake();
 
-    [[nodiscard]] bool isWon() const { return opponents.empty(); }
-    [[nodiscard]] bool isLost() const { return !player.isAlive(); }
+    [[nodiscard]] bool isWon() const { return m_opponents.empty(); }
+    [[nodiscard]] bool isLost() const { return !m_player.isAlive(); }
 
-    [[nodiscard]] Player& getPlayer() { return player; }
-    [[nodiscard]] const Player& getPlayer() const { return player; }
-    [[nodiscard]] const Combat& getPlayerCombat() const { return playerCombat; }
-    [[nodiscard]] const std::vector<Opponent>& getOpponents() const { return opponents; }
-    [[nodiscard]] const std::vector<Guardian>& getGuardians() const { return guardians; }
-    [[nodiscard]] const Map& getMap() const { return map; }
-    [[nodiscard]] int getKills() const { return kills; }
-    [[nodiscard]] float getTimeBeforeReveal() const { return periodicRevealTimer; }
+    [[nodiscard]] Player& getPlayer() { return m_player; }
+    [[nodiscard]] const Player& getPlayer() const { return m_player; }
+    [[nodiscard]] const Combat& getPlayerCombat() const { return m_playerCombat; }
+    [[nodiscard]] const std::vector<Opponent>& getOpponents() const { return m_opponents; }
+    [[nodiscard]] const std::vector<Guardian>& getGuardians() const { return m_guardians; }
+    [[nodiscard]] const Map& getMap() const { return m_map; }
+    [[nodiscard]] int getKills() const { return m_kills; }
+    [[nodiscard]] float getTimeBeforeReveal() const { return m_periodicRevealTimer; }
 
 private:
     struct Fighter {
         Character* body;
         Combat* combat;
-        Opponent* opponent;   // nullptr for the player
     };
 
     void spawnOpponents(int seed);
@@ -70,14 +71,14 @@ private:
     void toggleNearestDoor();
     bool hasRoomForEverybody();
 
-    Map map;
-    Player player;
-    Combat playerCombat;
-    std::vector<Opponent> opponents;
-    std::vector<Guardian> guardians;
+    Map m_map;
+    Player m_player;
+    Combat m_playerCombat;
+    std::vector<Opponent> m_opponents;
+    std::vector<Guardian> m_guardians;
 
-    int kills = 0;
-    float periodicRevealTimer = PERIODIC_REVEAL_INTERVAL;
+    int m_kills;
+    float m_periodicRevealTimer;
 };
 
 #endif // OGNENNYOSTROV_WORLD_H

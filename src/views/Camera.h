@@ -9,18 +9,20 @@
 
 class Camera {
 public:
+    Camera();
+
     void resize(sf::Vector2u windowSize);
     void snapTo(sf::Vector2f target, sf::Vector2f shake);
     void follow(sf::Vector2f target, sf::Vector2f shake, sf::Time dt);
 
-    [[nodiscard]] const sf::View& getView() const { return view; }
+    [[nodiscard]] const sf::View& getView() const { return m_view; }
 
 private:
     void applyCenter(sf::Vector2f shake);
 
-    sf::View view;
-    sf::Vector2f center{0.f, 0.f};
-    float pixelSize = 1.f;   // size of one screen pixel in the world
+    sf::View m_view;
+    sf::Vector2f m_center;
+    float m_pixelSize;   // size of one screen pixel in the world
 };
 
 #endif // OGNENNYOSTROV_CAMERA_H

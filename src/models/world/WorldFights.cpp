@@ -3,6 +3,7 @@
 #include "utils/Geometry.h"
 #include <algorithm>
 #include <cmath>
+#include <typeinfo>
 
 /** Fights between the player and the bots */
 
@@ -64,9 +65,9 @@ namespace {
 }
 
 std::vector<World::Fighter> World::getFighters() {
-    std::vector<Fighter> fighters = {{&player, &playerCombat, nullptr}};
-    for (Opponent& opponent : opponents) {
-        fighters.push_back({&opponent.bot, &opponent.combat, &opponent});
+    std::vector<Fighter> fighters = {{&m_player, &m_playerCombat}};
+    for (Opponent& opponent : m_opponents) {
+        fighters.push_back({&opponent.bot, &opponent.combat});
     }
     return fighters;
 }
@@ -89,7 +90,7 @@ const Character& World::chooseTarget(const Opponent& self, const std::vector<Fig
         }
 
         const bool smoke = isSmokeBetween(body.getPosition(), other.body->getPosition(), fighters);
-        if (!self.bot.sees(*other.body, map, smoke)) continue;
+        if (!self.bot.sees(*other.body, m_map, smoke)) continue;
 
         if (closestSeen == nullptr || distance < bestSeenDistance) {
             closestSeen = other.body;
@@ -113,22 +114,24 @@ void World::hurt(const Fighter& victim, const float damage, const Fighter& attac
     const bool wasAlive = victim.body->isAlive();
     victim.body->takeDamage(damage);
 
-    const bool killedByPlayer = wasAlive && !victim.body->isAlive() && attacker.opponent == nullptr;
-    if (killedByPlayer) ++kills;
+    const Character& killer = *attacker.body;
+    const bool killedByPlayer = wasAlive && !victim.body->isAlive() && typeid(killer) == typeid(Player);
+    if (killedByPlayer) ++m_kills;
 
-    if (victim.opponent != nullptr) victim.opponent->bot.alert(attacker.body->getPosition());
+    // RTTI finds the real type behind the Character, only a bot can be alerted
+    if (Bot* bot = dynamic_cast<Bot*>(victim.body)) bot->alert(attacker.body->getPosition());
 }
 
 void World::updateOpponents(const sf::Time dt) {
     const std::vector<Fighter> fighters = getFighters();
 
-    for (Opponent& opponent : opponents) {
+    for (Opponent& opponent : m_opponents) {
         Bot& bot = opponent.bot;
         const Character& target = chooseTarget(opponent, fighters);
 
         bot.setTarget(target, isSmokeBetween(bot.getPosition(), target.getPosition(), fighters));
-        bot.update(dt, map);
-        opponent.combat.update(dt, bot, map);
+        bot.update(dt, m_map);
+        opponent.combat.update(dt, bot, m_map);
     }
 }
 
@@ -161,17 +164,17 @@ void World::resolveFights() {
 
     for (std::size_t i = 0; i < fighters.size(); ++i) {
         for (std::size_t j = i + 1; j < fighters.size(); ++j) {
-            separate(*fighters[i].body, *fighters[j].body, map);
+            separate(*fighters[i].body, *fighters[j].body, m_map);
         }
     }
 
     const auto isDead = [](const Opponent& opponent) { return !opponent.bot.isAlive(); };
-    opponents.erase(std::remove_if(opponents.begin(), opponents.end(), isDead), opponents.end());
+    m_opponents.erase(std::remove_if(m_opponents.begin(), m_opponents.end(), isDead), m_opponents.end());
 }
 
 void World::separateGuardians() {
-    for (Guardian& guardian : guardians) {
-        separate(player, guardian, map);
-        for (Opponent& opponent : opponents) separate(opponent.bot, guardian, map);
+    for (Guardian& guardian : m_guardians) {
+        separate(m_player, guardian, m_map);
+        for (Opponent& opponent : m_opponents) separate(opponent.bot, guardian, m_map);
     }
 }

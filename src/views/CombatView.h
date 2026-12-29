@@ -23,9 +23,9 @@ public:
     void drawAir(sf::RenderWindow& window, const Combat& combat, const sf::Texture& weaponTexture, float texelScale) const;
 
 private:
-    float time = 0.f;
-    mutable sf::CircleShape circle;   // reused for every disc
-    mutable sf::RectangleShape box;   // reused for every rectangle and line
+    float m_time;
+    mutable sf::CircleShape m_circle;   // reused for every disc
+    mutable sf::RectangleShape m_box;   // reused for every rectangle and line
 
     static float hash01(unsigned seed, unsigned index);
     static float clamp01(float v);

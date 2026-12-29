@@ -34,8 +34,8 @@ namespace Weapons {
 
     // Speeds and distances are in pixels, times in seconds, angles in degrees
     struct Weapon {
-        const char* name = "";
-        WeaponKind  kind = WeaponKind::Melee;
+        const char* name;
+        WeaponKind  kind;
         float       damage = 0.f;
         float       fireRate = 1.f;    // attacks per second
         float       range = 0.f;
@@ -50,10 +50,8 @@ namespace Weapons {
         float       fuse = 0.f;        // delay before a dynamite explodes or a mine is armed
         float       arc = 0.f;
 
-        explicit constexpr Weapon(const char* name = "", const WeaponKind kind = WeaponKind::Melee) {
-            this->name = name;
-            this->kind = kind;
-        }
+        explicit constexpr Weapon(const char* name = "", const WeaponKind kind = WeaponKind::Melee)
+            : name(name), kind(kind) {}
 
         // Each method returns a changed copy, so a weapon can be described in one constexpr line
         [[nodiscard]] constexpr Weapon Damage(const float v)   const { Weapon w = *this; w.damage     = v;    return w; }
@@ -308,10 +306,10 @@ namespace Weapons {
     int indexOf(const Weapon* weapon);
 
     struct WeaponState {
-        const Weapon* type = &KNIFE;
-        int ammo = 0;
-        float cooldown = 0.f;
-        float reload = 0.f;   // time left, 0 when not reloading
+        const Weapon* type;
+        int ammo;
+        float cooldown;
+        float reload;   // time left, 0 when not reloading
 
         explicit WeaponState(const Weapon& weapon = KNIFE);
     };

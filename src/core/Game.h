@@ -58,31 +58,31 @@ private:
     void endGame(GameState endState);
     void resetScreenView();
 
-    sf::RenderWindow window;
-    sf::Font font;
-    sf::Cursor arrowCursor;
-    sf::Cursor handCursor;
-    bool handCursorShown = false;
+    sf::RenderWindow m_window;
+    sf::Font m_font;
+    sf::Cursor m_arrowCursor;
+    sf::Cursor m_handCursor;
+    bool m_handCursorShown;
 
-    GameState state = GameState::Menu;
-    Settings settings;
-    bool optionsFromPause = false;
+    GameState m_state;
+    Settings m_settings;
+    bool m_optionsFromPause;
 
-    World world;
+    World m_world;
 
-    Camera camera;
-    WorldView worldView;
-    HudView hudView;
-    MenuView menuView;
-    OptionsView optionsView;
-    PauseView pauseView;
-    EndView endView;
+    Camera m_camera;
+    WorldView m_worldView;
+    HudView m_hudView;
+    MenuView m_menuView;
+    OptionsView m_optionsView;
+    PauseView m_pauseView;
+    EndView m_endView;
 
-    InputDevice inputDevice;
-    PlayerController playerController;
-    MenuController menuController;
-    OptionsController optionsController;
-    PauseController pauseController;
+    InputDevice m_inputDevice;
+    PlayerController m_playerController;
+    MenuController m_menuController;
+    OptionsController m_optionsController;
+    PauseController m_pauseController;
 };
 
 #endif // OGNENNYOSTROV_GAME_H

@@ -41,8 +41,12 @@ namespace {
     }
 }
 
+PlayerController::PlayerController()
+    : m_triggerArmed(false),
+      m_usingGamepad(false) {}
+
 void PlayerController::disarm() {
-    triggerArmed = false;
+    m_triggerArmed = false;
 }
 
 void PlayerController::update(Character& player, const sf::RenderWindow& window, const sf::View& camera) {
@@ -76,11 +80,11 @@ void PlayerController::updateAim(Character& player, const sf::RenderWindow& wind
     const sf::Vector2i mouse = sf::Mouse::getPosition(window);
     const bool aiming = aim.x != 0.f || aim.y != 0.f;
 
-    if (mouse != lastMouse) usingGamepad = false;
-    if (aiming) usingGamepad = true;
-    lastMouse = mouse;
+    if (mouse != m_lastMouse) m_usingGamepad = false;
+    if (aiming) m_usingGamepad = true;
+    m_lastMouse = mouse;
 
-    if (!usingGamepad) {
+    if (!m_usingGamepad) {
         const sf::Vector2f toMouse = window.mapPixelToCoords(mouse, camera) - player.getPosition();
         aimAngle = std::atan2(toMouse.y, toMouse.x);
         player.setAimDirection(toMouse);
@@ -103,6 +107,6 @@ void PlayerController::updateAim(Character& player, const sf::RenderWindow& wind
 void PlayerController::updateTrigger(Character& player) {
     const bool pressed = sf::Mouse::isButtonPressed(sf::Mouse::Left) || isRightTriggerPressed();
 
-    if (!pressed) triggerArmed = true;
-    player.setTrigger(pressed && triggerArmed);
+    if (!pressed) m_triggerArmed = true;
+    player.setTrigger(pressed && m_triggerArmed);
 }
