@@ -13,12 +13,13 @@ namespace {
     using Style = Weapons::AttackStyle;
 }
 
-CombatView::CombatView() {
-    circle.setPointCount(28);
+CombatView::CombatView()
+    : m_time(0.f) {
+    m_circle.setPointCount(28);
 }
 
 void CombatView::update(const sf::Time dt) {
-    time += dt.asSeconds();
+    m_time += dt.asSeconds();
 }
 
 void CombatView::drawGround(sf::RenderWindow& window, const Combat& combat, const sf::Texture& weaponTexture,
@@ -78,36 +79,36 @@ sf::Color CombatView::rgba(const float r, const float g, const float b, const fl
 
 void CombatView::disc(sf::RenderWindow& window, const sf::Vector2f position, const float radius, const sf::Color color) const {
     if (radius <= 0.f || color.a == 0) return;
-    circle.setRadius(radius);
-    circle.setOrigin(radius, radius);
-    circle.setPosition(position);
-    circle.setFillColor(color);
-    circle.setOutlineThickness(0.f);
-    window.draw(circle);
+    m_circle.setRadius(radius);
+    m_circle.setOrigin(radius, radius);
+    m_circle.setPosition(position);
+    m_circle.setFillColor(color);
+    m_circle.setOutlineThickness(0.f);
+    window.draw(m_circle);
 }
 
 void CombatView::ring(sf::RenderWindow& window, const sf::Vector2f position, const float radius, const float thickness,
                       const sf::Color color) const {
     if (radius <= 0.f || color.a == 0) return;
-    circle.setRadius(radius);
-    circle.setOrigin(radius, radius);
-    circle.setPosition(position);
-    circle.setFillColor(sf::Color::Transparent);
-    circle.setOutlineColor(color);
-    circle.setOutlineThickness(thickness);
-    window.draw(circle);
-    circle.setOutlineThickness(0.f);
+    m_circle.setRadius(radius);
+    m_circle.setOrigin(radius, radius);
+    m_circle.setPosition(position);
+    m_circle.setFillColor(sf::Color::Transparent);
+    m_circle.setOutlineColor(color);
+    m_circle.setOutlineThickness(thickness);
+    window.draw(m_circle);
+    m_circle.setOutlineThickness(0.f);
 }
 
 void CombatView::rect(sf::RenderWindow& window, const sf::Vector2f center, const sf::Vector2f size, const float rotation,
                       const sf::Color color) const {
     if (color.a == 0) return;
-    box.setSize(size);
-    box.setOrigin(size.x / 2.f, size.y / 2.f);
-    box.setPosition(center);
-    box.setRotation(rotation);
-    box.setFillColor(color);
-    window.draw(box);
+    m_box.setSize(size);
+    m_box.setOrigin(size.x / 2.f, size.y / 2.f);
+    m_box.setPosition(center);
+    m_box.setRotation(rotation);
+    m_box.setFillColor(color);
+    window.draw(m_box);
 }
 
 void CombatView::line(sf::RenderWindow& window, const sf::Vector2f from, const sf::Vector2f to, const float width,
@@ -150,7 +151,7 @@ void CombatView::drawFire(sf::RenderWindow& window, const Combat::Effect& e) con
         const float angle = hash01(e.seed, i * 3) * 2.f * PI;
         const float distance = std::sqrt(hash01(e.seed, i * 3 + 1)) * e.radius * 0.8f;
         const float phase = hash01(e.seed, i * 3 + 2) * 6.28f;
-        const float flicker = 0.6f + 0.4f * std::sin(time * 10.f + phase * 5.f);
+        const float flicker = 0.6f + 0.4f * std::sin(m_time * 10.f + phase * 5.f);
         const sf::Vector2f at = e.position + sf::Vector2f(std::cos(angle), std::sin(angle)) * distance;
 
         disc(window, at, e.radius * 0.30f * flicker, rgba(230, 70 + 80 * flicker, 20, 190.f * fade));
@@ -195,7 +196,7 @@ void CombatView::drawProjectile(sf::RenderWindow& window, const Combat::Projecti
             break;
         }
         case Style::Rocket: {
-            const float flicker = 0.8f + 0.4f * std::sin(time * 60.f + p.age * 40.f);
+            const float flicker = 0.8f + 0.4f * std::sin(m_time * 60.f + p.age * 40.f);
             disc(window, p.position - dir * 15.f, 5.f * flicker, rgba(255, 150, 40, 230));
             disc(window, p.position - dir * 13.f, 2.8f * flicker, rgba(255, 240, 170, 255));
             rect(window, p.position - dir * 4.f, {17.f, 6.f}, angle, rgba(100, 106, 116, 255));
@@ -217,7 +218,7 @@ void CombatView::drawProjectile(sf::RenderWindow& window, const Combat::Projecti
                 const WeaponAtlas::Sprite* weapon = WeaponAtlas::find(p.weaponIndex);
                 const float half = weapon != nullptr ? weapon->length * 0.5f * WeaponAtlas::UNIT * 0.8f : 16.f;
                 const sf::Vector2f top = p.position + sf::Vector2f(std::sin(p.spin), -std::cos(p.spin)) * half;
-                const float flicker = 0.7f + 0.5f * std::sin(time * 50.f);
+                const float flicker = 0.7f + 0.5f * std::sin(m_time * 50.f);
                 disc(window, top, 4.f * flicker, rgba(255, 170, 40, 230));
                 disc(window, top, 2.f * flicker, rgba(255, 245, 190, 255));
             }
@@ -256,7 +257,7 @@ void CombatView::drawSmoke(sf::RenderWindow& window, const Combat::Effect& e) co
     const float growth = std::min(1.f, 0.25f + e.age / 1.2f);
 
     for (unsigned i = 0; i < 14; ++i) {
-        const float angle = hash01(e.seed, i * 3) * 2.f * PI + time * 0.15f * (i % 2 == 0 ? 1.f : -1.f);
+        const float angle = hash01(e.seed, i * 3) * 2.f * PI + m_time * 0.15f * (i % 2 == 0 ? 1.f : -1.f);
         const float distance = std::sqrt(hash01(e.seed, i * 3 + 1)) * e.radius * 0.65f * growth;
         const float size = e.radius * (0.32f + 0.25f * hash01(e.seed, i * 3 + 2)) * growth;
         const float tone = 150.f + 50.f * hash01(e.seed, i + 99);
@@ -314,7 +315,7 @@ void CombatView::drawBolt(sf::RenderWindow& window, const Combat::Effect& e) con
 
     const sf::Vector2f dir = d / length;
     const sf::Vector2f normal(-dir.y, dir.x);
-    const unsigned frame = static_cast<unsigned>(time * 30.f) + e.seed;
+    const unsigned frame = static_cast<unsigned>(m_time * 30.f) + e.seed;
     constexpr int SEGMENTS = 10;
 
     sf::Vector2f previous = e.position;

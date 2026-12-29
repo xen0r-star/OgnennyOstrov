@@ -27,7 +27,7 @@ public:
 private:
     void drawCharacter(sf::RenderWindow& window, int character) const;
 
-    sf::Texture spriteSheet;
+    sf::Texture m_spriteSheet;
 };
 
 #endif // OGNENNYOSTROV_OPTIONSVIEW_H

@@ -16,12 +16,14 @@ enum class MenuAction {
 
 class MenuController {
 public:
+    MenuController();
+
     MenuAction handleEvent(const sf::Event& event, const sf::RenderWindow& window);
 
-    [[nodiscard]] int getSelection() const { return selection; }
+    [[nodiscard]] int getSelection() const { return m_selection; }
 
 private:
-    int selection = 0;
+    int m_selection;
 };
 
 #endif // OGNENNYOSTROV_MENUCONTROLLER_H

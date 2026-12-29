@@ -16,42 +16,42 @@ namespace {
 }
 
 void WorldView::reset(const World& world, const int playerSkin) {
-    playerView.reset(world.getPlayer().getPosition());
+    m_playerView.reset(world.getPlayer().getPosition());
 
-    opponentViews.clear();
+    m_opponentViews.clear();
     for (const Opponent& opponent : world.getOpponents()) {
         // Every opponent gets a skin that is not the one of the player
         const int skin = (playerSkin + 1 + opponent.id) % PrisonerView::SKIN_COUNT;
 
         OpponentView view{PrisonerView(), skin};
         view.body.reset(opponent.bot.getPosition());
-        opponentViews.push_back(view);
+        m_opponentViews.push_back(view);
     }
 
-    guardianViews.clear();
+    m_guardianViews.clear();
     for (const Guardian& guardian : world.getGuardians()) {
         PrisonerView view("assets/textures/warden.png");
         view.reset(guardian.getPosition());
-        guardianViews.push_back(view);
+        m_guardianViews.push_back(view);
     }
 }
 
 void WorldView::updatePlayer(const sf::Time dt, const World& world) {
     const Player& player = world.getPlayer();
-    playerView.update(dt, player, player.isHidden(world.getMap()));
-    combatView.update(dt);
+    m_playerView.update(dt, player, player.isHidden(world.getMap()));
+    m_combatView.update(dt);
 }
 
 void WorldView::updateOpponents(const sf::Time dt, const World& world) {
     for (const Opponent& opponent : world.getOpponents()) {
-        opponentViews[opponent.id].body.update(dt, opponent.bot, opponent.bot.isHidden(world.getMap()));
+        m_opponentViews[opponent.id].body.update(dt, opponent.bot, opponent.bot.isHidden(world.getMap()));
     }
 }
 
 void WorldView::updateGuardians(const sf::Time dt, const World& world) {
     const std::vector<Guardian>& guardians = world.getGuardians();
     for (std::size_t i = 0; i < guardians.size(); ++i) {
-        guardianViews[i].update(dt, guardians[i], false);
+        m_guardianViews[i].update(dt, guardians[i], false);
     }
 }
 
@@ -62,36 +62,36 @@ void WorldView::draw(sf::RenderWindow& window, const World& world, const sf::Vie
     const std::vector<Opponent>& opponents = world.getOpponents();
     const std::vector<Guardian>& guardians = world.getGuardians();
 
-    const sf::Texture& weapons = playerView.getWeaponTexture();
-    const float texelScale = playerView.getWeaponTexelScale();
+    const sf::Texture& weapons = m_playerView.getWeaponTexture();
+    const float texelScale = m_playerView.getWeaponTexelScale();
 
     window.setView(camera);
 
-    mapView.drawGround(window, map);
+    m_mapView.drawGround(window, map);
     for (const Guardian& guardian : guardians) drawVisionCone(window, guardian, map);
 
-    combatView.drawGround(window, playerCombat, weapons, texelScale);
+    m_combatView.drawGround(window, playerCombat, weapons, texelScale);
     for (const Opponent& opponent : opponents) {
-        combatView.drawGround(window, opponent.combat, weapons, texelScale);
+        m_combatView.drawGround(window, opponent.combat, weapons, texelScale);
     }
 
     for (std::size_t i = 0; i < guardians.size(); ++i) {
-        guardianViews[i].draw(window, guardians[i], 0);
+        m_guardianViews[i].draw(window, guardians[i], 0);
     }
     for (const Opponent& opponent : opponents) {
-        const OpponentView& view = opponentViews[opponent.id];
+        const OpponentView& view = m_opponentViews[opponent.id];
         view.body.draw(window, opponent.bot, view.skin);
     }
     for (const Opponent& opponent : opponents) drawHealth(window, opponent.bot);
-    playerView.draw(window, player, playerSkin);
+    m_playerView.draw(window, player, playerSkin);
 
-    combatView.drawAir(window, playerCombat, weapons, texelScale);
+    m_combatView.drawAir(window, playerCombat, weapons, texelScale);
     for (const Opponent& opponent : opponents) {
-        combatView.drawAir(window, opponent.combat, weapons, texelScale);
+        m_combatView.drawAir(window, opponent.combat, weapons, texelScale);
     }
 
-    mapView.drawOverlay(window, map);
-    fogView.draw(window, player.getPosition());
+    m_mapView.drawOverlay(window, map);
+    m_fogView.draw(window, player.getPosition());
 
     // After the fog because a revealed prisoner is visible from everywhere
     if (player.isRevealed()) drawRevealMarker(window, player);

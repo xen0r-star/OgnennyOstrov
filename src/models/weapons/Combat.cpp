@@ -17,6 +17,10 @@ namespace {
     }
 }
 
+Combat::Combat()
+    : m_shakeAmount(0.f),
+      m_rng(std::random_device{}()) {}
+
 float Combat::meleeDuration(const Weapons::Weapon& weapon) {
     const float rate = std::max(weapon.fireRate, 0.1f);
     switch (weapon.style) {
@@ -27,36 +31,36 @@ float Combat::meleeDuration(const Weapons::Weapon& weapon) {
 }
 
 void Combat::clear() {
-    projectileList.clear();
-    effectList.clear();
-    placedList.clear();
-    blastList.clear();
-    meleeList.clear();
-    shakeAmount = 0.f;
+    m_projectileList.clear();
+    m_effectList.clear();
+    m_placedList.clear();
+    m_blastList.clear();
+    m_meleeList.clear();
+    m_shakeAmount = 0.f;
 }
 
 void Combat::update(const sf::Time dt, Character& prisoner, const Map& map) {
     const float seconds = dt.asSeconds();
-    blastList.clear();
-    meleeList.clear();
-    playerPosition = prisoner.getPosition();
+    m_blastList.clear();
+    m_meleeList.clear();
+    m_playerPosition = prisoner.getPosition();
 
     handleTrigger(prisoner, map, weaponGeometry(prisoner));
     updateProjectiles(seconds, map);
     updatePlaced(seconds);
     updateEffects(seconds);
 
-    shakeAmount *= std::exp(-6.f * seconds);
-    if (shakeAmount < 0.05f) shakeAmount = 0.f;
+    m_shakeAmount *= std::exp(-6.f * seconds);
+    if (m_shakeAmount < 0.05f) m_shakeAmount = 0.f;
 }
 
 sf::Vector2f Combat::shakeOffset() {
-    if (shakeAmount <= 0.f) return {0.f, 0.f};
-    return {uniform(-shakeAmount, shakeAmount), uniform(-shakeAmount, shakeAmount)};
+    if (m_shakeAmount <= 0.f) return {0.f, 0.f};
+    return {uniform(-m_shakeAmount, m_shakeAmount), uniform(-m_shakeAmount, m_shakeAmount)};
 }
 
 float Combat::uniform(const float low, const float high) {
-    return std::uniform_real_distribution<float>(low, high)(rng);
+    return std::uniform_real_distribution<float>(low, high)(m_rng);
 }
 
 Combat::Effect Combat::makeEffect(const EffectKind kind, const sf::Vector2f position, const float radius, const float duration) {
@@ -65,12 +69,12 @@ Combat::Effect Combat::makeEffect(const EffectKind kind, const sf::Vector2f posi
     e.position = position;
     e.radius = radius;
     e.duration = duration;
-    e.seed = rng();
+    e.seed = m_rng();
     return e;
 }
 
 std::size_t Combat::countPlaced(const Style style) const {
-    return static_cast<std::size_t>(std::count_if(placedList.begin(), placedList.end(),
+    return static_cast<std::size_t>(std::count_if(m_placedList.begin(), m_placedList.end(),
         [style](const Placed& p) { return p.style == style; }));
 }
 
@@ -149,12 +153,12 @@ void Combat::fire(const Character& prisoner, const Weapons::Weapon& weapon, cons
         case Style::Stab:
         case Style::Saw: {
             const float reach = std::min(geometry.forward, wall);
-            meleeList.push_back({center, aim, reach, weapon.arc, weapon.damage});
+            m_meleeList.push_back({center, aim, reach, weapon.arc, weapon.damage});
 
             Effect slash = makeEffect(EffectKind::Slash, center, reach, meleeDuration(weapon));
             slash.angle = angle;
             slash.arc = weapon.arc;
-            effectList.push_back(slash);
+            m_effectList.push_back(slash);
             break;
         }
 
@@ -170,9 +174,9 @@ void Combat::fire(const Character& prisoner, const Weapons::Weapon& weapon, cons
             const float boltLength = std::min(weapon.range, Character::castRay(muzzle, aim, weapon.range, map));
             Effect bolt = makeEffect(EffectKind::Bolt, muzzle, 0.f, 0.18f);
             bolt.target = muzzle + aim * boltLength;
-            effectList.push_back(bolt);
+            m_effectList.push_back(bolt);
             // Hits like a stab up to the end of the bolt
-            meleeList.push_back({center, aim, forward + boltLength, 0.f, weapon.damage});
+            m_meleeList.push_back({center, aim, forward + boltLength, 0.f, weapon.damage});
             addSpark(bolt.target, angle + 180.f, 14.f);
             break;
         }
@@ -195,7 +199,7 @@ void Combat::fire(const Character& prisoner, const Weapons::Weapon& weapon, cons
             p.blast = weapon.blast;
             p.damage = weapon.damage;
             p.spinRate = uniform(9.f, 15.f) * (uniform(0.f, 1.f) < 0.5f ? -1.f : 1.f);
-            projectileList.push_back(p);
+            m_projectileList.push_back(p);
             break;
         }
 
@@ -209,7 +213,7 @@ void Combat::fire(const Character& prisoner, const Weapons::Weapon& weapon, cons
             item.armTime = weapon.fuse;
             item.blast = weapon.blast;
             item.damage = weapon.damage;
-            placedList.push_back(item);
+            m_placedList.push_back(item);
             break;
         }
     }
@@ -252,15 +256,15 @@ void Combat::spawnShots(const Character& prisoner, const Weapons::Weapon& weapon
                 break;
         }
         p.velocity = direction * speed;
-        projectileList.push_back(p);
+        m_projectileList.push_back(p);
     }
 }
 
 float Combat::hitCharacter(const sf::Vector2f center, const float radius) {
     float damage = 0.f;
 
-    for (std::size_t i = 0; i < projectileList.size();) {
-        const Projectile& p = projectileList[i];
+    for (std::size_t i = 0; i < m_projectileList.size();) {
+        const Projectile& p = m_projectileList[i];
 
         const bool canHit = p.style == Style::Bullet || p.style == Style::Pellets || p.style == Style::Flame ||
                             p.style == Style::Rocket || p.style == Style::Grenade;
@@ -275,14 +279,14 @@ float Combat::hitCharacter(const sf::Vector2f center, const float radius) {
         } else {
             damage += p.damage;
         }
-        removeAt(projectileList, i);
+        removeAt(m_projectileList, i);
     }
     return damage;
 }
 
 void Combat::updateProjectiles(const float seconds, const Map& map) {
-    for (std::size_t i = 0; i < projectileList.size();) {
-        Projectile& p = projectileList[i];
+    for (std::size_t i = 0; i < m_projectileList.size();) {
+        Projectile& p = m_projectileList[i];
         const float previousAge = p.age;
         p.age += seconds;
 
@@ -336,8 +340,8 @@ void Combat::updateProjectiles(const float seconds, const Map& map) {
                     p.trailTimer += seconds;
                     while (p.trailTimer >= 0.02f) {
                         p.trailTimer -= 0.02f;
-                        if (effectList.size() < MAX_EFFECTS) {
-                            effectList.push_back(makeEffect(EffectKind::SmokePuff, p.position - direction * 8.f, 15.f, 0.55f));
+                        if (m_effectList.size() < MAX_EFFECTS) {
+                            m_effectList.push_back(makeEffect(EffectKind::SmokePuff, p.position - direction * 8.f, 15.f, 0.55f));
                         }
                     }
                 }
@@ -363,22 +367,22 @@ void Combat::updateProjectiles(const float seconds, const Map& map) {
                 break;
         }
 
-        if (remove) removeAt(projectileList, i);
+        if (remove) removeAt(m_projectileList, i);
         else ++i;
     }
 }
 
 void Combat::updatePlaced(const float seconds) {
-    for (Placed& item : placedList) item.age += seconds;
-    triggerMines(playerPosition);
+    for (Placed& item : m_placedList) item.age += seconds;
+    triggerMines(m_playerPosition);
 }
 
 void Combat::triggerMines(const sf::Vector2f position) {
-    for (std::size_t i = 0; i < placedList.size();) {
-        const Placed item = placedList[i];
+    for (std::size_t i = 0; i < m_placedList.size();) {
+        const Placed item = m_placedList[i];
         const bool armed = item.age >= item.armTime;
         if (item.style == Style::Mine && armed && length(position - item.position) < MINE_TRIGGER_RADIUS) {
-            removeAt(placedList, i);
+            removeAt(m_placedList, i);
             explode(item.position, item.blast, item.damage, true);
         } else {
             ++i;
@@ -390,7 +394,7 @@ bool Combat::smokeBetween(const sf::Vector2f from, const sf::Vector2f to) const 
     const sf::Vector2f line = to - from;
     const float lengthSquared = line.x * line.x + line.y * line.y;
 
-    for (const Effect& e : effectList) {
+    for (const Effect& e : m_effectList) {
         if (e.kind != EffectKind::Smoke) continue;
         if (e.age < 0.5f || e.age > e.duration - 1.5f) continue;   // still too thin or already fading
 
@@ -405,20 +409,20 @@ bool Combat::smokeBetween(const sf::Vector2f from, const sf::Vector2f to) const 
 }
 
 void Combat::updateEffects(const float seconds) {
-    for (Effect& e : effectList) {
+    for (Effect& e : m_effectList) {
         e.age += seconds;
         // A fire makes a small blast every frame
-        if (e.kind == EffectKind::Fire) blastList.push_back({e.position, e.radius, e.damage * seconds, false});
+        if (e.kind == EffectKind::Fire) m_blastList.push_back({e.position, e.radius, e.damage * seconds, false});
     }
-    effectList.erase(std::remove_if(effectList.begin(), effectList.end(),
-                     [](const Effect& e) { return e.age >= e.duration; }), effectList.end());
+    m_effectList.erase(std::remove_if(m_effectList.begin(), m_effectList.end(),
+                     [](const Effect& e) { return e.age >= e.duration; }), m_effectList.end());
 }
 
 void Combat::detonateAll(const Style style) {
-    for (std::size_t i = 0; i < placedList.size();) {
-        if (placedList[i].style == style) {
-            const Placed item = placedList[i];
-            removeAt(placedList, i);
+    for (std::size_t i = 0; i < m_placedList.size();) {
+        if (m_placedList[i].style == style) {
+            const Placed item = m_placedList[i];
+            removeAt(m_placedList, i);
             explode(item.position, item.blast, item.damage);
         } else {
             ++i;
@@ -427,26 +431,26 @@ void Combat::detonateAll(const Style style) {
 }
 
 void Combat::explode(const sf::Vector2f position, const float radius, const float damage, const bool hurtsOwner) {
-    effectList.push_back(makeEffect(EffectKind::Explosion, position, radius, 0.5f));
-    effectList.push_back(makeEffect(EffectKind::Scorch, position, radius * 0.8f, 14.f));
-    blastList.push_back({position, radius, damage, hurtsOwner});
+    m_effectList.push_back(makeEffect(EffectKind::Explosion, position, radius, 0.5f));
+    m_effectList.push_back(makeEffect(EffectKind::Scorch, position, radius * 0.8f, 14.f));
+    m_blastList.push_back({position, radius, damage, hurtsOwner});
 
-    const float proximity = std::clamp(1.f - length(playerPosition - position) / SHAKE_DISTANCE, 0.f, 1.f);
-    shakeAmount = std::max(shakeAmount, radius * 0.1f * proximity);
+    const float proximity = std::clamp(1.f - length(m_playerPosition - position) / SHAKE_DISTANCE, 0.f, 1.f);
+    m_shakeAmount = std::max(m_shakeAmount, radius * 0.1f * proximity);
 }
 
 void Combat::addFire(const sf::Vector2f position, const float radius, const float damage) {
     Effect fire = makeEffect(EffectKind::Fire, position, radius, 6.f);
     fire.damage = damage;
-    effectList.push_back(fire);
+    m_effectList.push_back(fire);
 }
 
 void Combat::addSmoke(const sf::Vector2f position, const float radius) {
-    effectList.push_back(makeEffect(EffectKind::Smoke, position, radius, 9.f));
+    m_effectList.push_back(makeEffect(EffectKind::Smoke, position, radius, 9.f));
 }
 
 void Combat::addSpark(const sf::Vector2f position, const float angle, const float size) {
     Effect spark = makeEffect(EffectKind::Spark, position, size, 0.18f);
     spark.angle = angle;
-    effectList.push_back(spark);
+    m_effectList.push_back(spark);
 }

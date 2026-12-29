@@ -148,49 +148,56 @@ namespace {
     };
 }
 
-PrisonerView::PrisonerView(const std::string& texturePath) {
-    if (!texture.loadFromFile(texturePath)) {
+PrisonerView::PrisonerView(const std::string& texturePath)
+    : m_weaponTexelScale(0.f),
+      m_lastPosition(0.f, 0.f),
+      m_moveAmount(0.f),
+      m_walkPhase(0.f),
+      m_idleTime(0.f),
+      m_hideAmount(0.f),
+      m_raiseAmount(0.f) {
+    if (!m_texture.loadFromFile(texturePath)) {
         std::cerr << "Could not load " << texturePath << std::endl;
     }
 
-    texture.setSmooth(true);
-    if (!weaponTexture.loadFromFile("assets/textures/weapons.png")) {
+    m_texture.setSmooth(true);
+    if (!m_weaponTexture.loadFromFile("assets/textures/weapons.png")) {
         std::cerr << "Could not load assets/textures/weapons.png" << std::endl;
     } else {
         // The image can be bigger than the atlas, but only by a whole number
-        weaponTexelScale = static_cast<float>(weaponTexture.getSize().x) / WeaponAtlas::WIDTH;
+        m_weaponTexelScale = static_cast<float>(m_weaponTexture.getSize().x) / WeaponAtlas::WIDTH;
 
-        const float scaleY = static_cast<float>(weaponTexture.getSize().y) / WeaponAtlas::HEIGHT;
-        if (std::abs(weaponTexelScale - std::round(weaponTexelScale)) > 0.001f ||
-            std::abs(weaponTexelScale - scaleY) > 0.001f) {
-            std::cerr << "assets/textures/weapons.png is " << weaponTexture.getSize().x << "x" << weaponTexture.getSize().y
+        const float scaleY = static_cast<float>(m_weaponTexture.getSize().y) / WeaponAtlas::HEIGHT;
+        if (std::abs(m_weaponTexelScale - std::round(m_weaponTexelScale)) > 0.001f ||
+            std::abs(m_weaponTexelScale - scaleY) > 0.001f) {
+            std::cerr << "assets/textures/weapons.png is " << m_weaponTexture.getSize().x << "x" << m_weaponTexture.getSize().y
                       << ", expected " << WeaponAtlas::WIDTH << "x" << WeaponAtlas::HEIGHT
                       << " multiplied by a whole number (" << WeaponAtlas::COLUMNS << " x " << WeaponAtlas::ROWS
                       << " cells of " << WeaponAtlas::CELL << " px)" << std::endl;
         }
     }
-    weaponTexture.setSmooth(true);
+    m_weaponTexture.setSmooth(true);
 }
 
 void PrisonerView::reset(const sf::Vector2f position) {
-    lastPosition = position;
-    moveAmount = 0.f;
-    walkPhase = 0.f;
-    raiseAmount = 0.f;
+    m_lastPosition = position;
+    m_moveAmount = 0.f;
+    m_walkPhase = 0.f;
+    m_raiseAmount = 0.f;
 }
 
 void PrisonerView::update(const sf::Time dt, const Character& prisoner, const bool hidden) {
     const float seconds = std::max(dt.asSeconds(), 0.0001f);
-    const sf::Vector2f delta = prisoner.getPosition() - lastPosition;
-    lastPosition = prisoner.getPosition();
+    const sf::Vector2f delta = prisoner.getPosition() - m_lastPosition;
+    m_lastPosition = prisoner.getPosition();
 
     const float distance = length(delta);
     const float target = std::min(distance / seconds / REFERENCE_SPEED, 1.f);
 
-    moveAmount += (target - moveAmount) * (1.f - std::exp(-14.f * seconds));
-    walkPhase += distance * 0.025f;
-    idleTime += seconds;
-    hideAmount += ((hidden ? 1.f : 0.f) - hideAmount) * (1.f - std::exp(-HIDE_SPEED * seconds));
+    m_moveAmount += (target - m_moveAmount) * (1.f - std::exp(-14.f * seconds));
+    m_walkPhase += distance * 0.025f;
+    m_idleTime += seconds;
+    m_hideAmount += ((hidden ? 1.f : 0.f) - m_hideAmount) * (1.f - std::exp(-HIDE_SPEED * seconds));
 
     // Raises the weapon smoothly in front of a wall
     const WeaponAtlas::Sprite* weapon = visibleWeapon(prisoner);
@@ -198,18 +205,18 @@ void PrisonerView::update(const sf::Time dt, const Character& prisoner, const bo
     const float targetRaise = weapon != nullptr
         ? WeaponAtlas::raiseNeeded(*weapon, wallDistance)
         : WeaponAtlas::raiseNeeded(BARE_HAND_REACH, -BARE_HAND_RIGHT.y, wallDistance);
-    raiseAmount += (targetRaise - raiseAmount) * (1.f - std::exp(-RAISE_SPEED * seconds));
+    m_raiseAmount += (targetRaise - m_raiseAmount) * (1.f - std::exp(-RAISE_SPEED * seconds));
 }
 
 void PrisonerView::draw(sf::RenderWindow& window, const Character& prisoner, int skin) const {
     skin = std::clamp(skin, 0, SKIN_COUNT - 1);
     const sf::Vector2f pos = prisoner.getPosition();
 
-    const float swing = std::sin(walkPhase) * moveAmount;
-    const float bounce = std::abs(std::sin(walkPhase)) * moveAmount;
-    const float breath = std::sin(idleTime * 2.2f) * (1.f - moveAmount);
+    const float swing = std::sin(m_walkPhase) * m_moveAmount;
+    const float bounce = std::abs(std::sin(m_walkPhase)) * m_moveAmount;
+    const float breath = std::sin(m_idleTime * 2.2f) * (1.f - m_moveAmount);
     const sf::Color tint(255, 255, 255, static_cast<sf::Uint8>(
-        255.f + (HIDDEN_ALPHA - 255.f) * hideAmount)
+        255.f + (HIDDEN_ALPHA - 255.f) * m_hideAmount)
     );
 
     const sf::Vector2f aim = prisoner.getAimDirection();
@@ -228,13 +235,13 @@ void PrisonerView::draw(sf::RenderWindow& window, const Character& prisoner, int
 
     // During a reload the weapon goes down, tilts and comes back
     const float reloadAmount = prisoner.isReloading() ? std::sin(PI * prisoner.getReloadProgress()) : 0.f;
-    const float raise = std::max(raiseAmount, 0.55f * reloadAmount);
+    const float raise = std::max(m_raiseAmount, 0.55f * reloadAmount);
 
     Hold hold;
     hold.pose = WeaponAtlas::poseFor(weapon != nullptr ? -weapon->handRight.y : -BARE_HAND_RIGHT.y, raise);
     hold.pivot = hold.pose.apply(weapon != nullptr ? weapon->handRight : BARE_HAND_RIGHT);
     if (weapon != nullptr && type != nullptr) {
-        hold.motion = motionFor(*type, prisoner, idleTime);
+        hold.motion = motionFor(*type, prisoner, m_idleTime);
         hold.motion.angle += 22.f * reloadAmount;
     }
 
@@ -249,8 +256,8 @@ void PrisonerView::draw(sf::RenderWindow& window, const Character& prisoner, int
         }
     }
 
-    if (texture.getSize().x >= static_cast<unsigned>(FRAME_SIZE * (skin + 1))) {
-        sf::Sprite body(texture, sf::IntRect(skin * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE));
+    if (m_texture.getSize().x >= static_cast<unsigned>(FRAME_SIZE * (skin + 1))) {
+        sf::Sprite body(m_texture, sf::IntRect(skin * FRAME_SIZE, 0, FRAME_SIZE, FRAME_SIZE));
         body.setOrigin(FRAME_SIZE / 2.f, FRAME_SIZE / 2.f);
         body.setColor(tint);
 
@@ -259,9 +266,9 @@ void PrisonerView::draw(sf::RenderWindow& window, const Character& prisoner, int
         window.draw(body);
     }
 
-    if (texture.getSize().x >= static_cast<unsigned>(HAND_SIZE * (skin + 1)) &&
-        texture.getSize().y >= static_cast<unsigned>(HAND_SHEET_Y + HAND_SIZE)) {
-        sf::Sprite hand(texture, sf::IntRect(skin * HAND_SIZE, HAND_SHEET_Y, HAND_SIZE, HAND_SIZE));
+    if (m_texture.getSize().x >= static_cast<unsigned>(HAND_SIZE * (skin + 1)) &&
+        m_texture.getSize().y >= static_cast<unsigned>(HAND_SHEET_Y + HAND_SIZE)) {
+        sf::Sprite hand(m_texture, sf::IntRect(skin * HAND_SIZE, HAND_SHEET_Y, HAND_SIZE, HAND_SIZE));
         hand.setOrigin(HAND_SIZE / 2.f, HAND_SIZE / 2.f);
         hand.setScale(SPRITE_SCALE, SPRITE_SCALE);
         hand.setColor(tint);
@@ -309,14 +316,14 @@ void PrisonerView::drawMuzzleFlash(sf::RenderWindow& window, const Weapons::Weap
 void PrisonerView::drawWeapon(sf::RenderWindow& window, const WeaponAtlas::Sprite& weapon,
                               const sf::Vector2f position, const float rotation, const float lengthScale,
                               const sf::Color tint) const {
-    if (weaponTexelScale <= 0.f) return;
+    if (m_weaponTexelScale <= 0.f) return;
 
-    const int cell = static_cast<int>(std::lround(WeaponAtlas::CELL * weaponTexelScale));
+    const int cell = static_cast<int>(std::lround(WeaponAtlas::CELL * m_weaponTexelScale));
 
-    sf::Sprite sprite(weaponTexture, sf::IntRect(weapon.col * cell, weapon.row * cell, cell, cell));
+    sf::Sprite sprite(m_weaponTexture, sf::IntRect(weapon.col * cell, weapon.row * cell, cell, cell));
     sprite.setOrigin(cell / 2.f, cell / 2.f);
     // Only the length changes when the weapon is raised
-    sprite.setScale(ATLAS_UNIT / weaponTexelScale, ATLAS_UNIT / weaponTexelScale * lengthScale);
+    sprite.setScale(ATLAS_UNIT / m_weaponTexelScale, ATLAS_UNIT / m_weaponTexelScale * lengthScale);
     sprite.setRotation(rotation);
     sprite.setColor(tint);
     sprite.setPosition(position);

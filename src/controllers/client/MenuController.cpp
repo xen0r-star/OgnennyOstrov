@@ -11,13 +11,16 @@ namespace {
     };
 }
 
+MenuController::MenuController()
+    : m_selection(0) {}
+
 MenuAction MenuController::handleEvent(const sf::Event& event, const sf::RenderWindow& window) {
     const sf::Vector2f center = windowCenter(window);
 
     if (event.type == sf::Event::MouseMoved) {
         const sf::Vector2f mouse = mouseToView(window, event.mouseMove.x, event.mouseMove.y);
         for (int i = 0; i < BUTTON_COUNT; i++) {
-            if (MenuView::buttonArea(i, center).contains(mouse)) selection = i;
+            if (MenuView::buttonArea(i, center).contains(mouse)) m_selection = i;
         }
     }
 
@@ -29,9 +32,9 @@ MenuAction MenuController::handleEvent(const sf::Event& event, const sf::RenderW
     }
 
     if (event.type == sf::Event::KeyPressed) {
-        if (event.key.code == sf::Keyboard::Down) selection = (selection + 1) % BUTTON_COUNT;
-        if (event.key.code == sf::Keyboard::Up) selection = (selection + BUTTON_COUNT - 1) % BUTTON_COUNT;
-        if (event.key.code == sf::Keyboard::Enter) return BUTTON_ACTIONS[selection];
+        if (event.key.code == sf::Keyboard::Down) m_selection = (m_selection + 1) % BUTTON_COUNT;
+        if (event.key.code == sf::Keyboard::Up) m_selection = (m_selection + BUTTON_COUNT - 1) % BUTTON_COUNT;
+        if (event.key.code == sf::Keyboard::Enter) return BUTTON_ACTIONS[m_selection];
     }
 
     return MenuAction::None;

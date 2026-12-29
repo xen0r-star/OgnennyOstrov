@@ -20,18 +20,18 @@ public:
 
     [[nodiscard]] bool detectPrisoner(const Character& target, const Map& map) const;
     [[nodiscard]] bool looksAt(sf::Vector2f point, float range, const Map& map) const;
-    [[nodiscard]] sf::Vector2f getFacing() const { return facing; }
+    [[nodiscard]] sf::Vector2f getFacing() const { return m_facing; }
 
     static bool isPathCell(const Map& map, int x, int y);
 
 private:
     void chooseNextCell(const Map& map);
 
-    std::mt19937 rng;
-    sf::Vector2i cell;
-    sf::Vector2i previousCell;
-    sf::Vector2f facing{0.f, 1.f};
-    float time = 0.f;
+    std::mt19937 m_rng;
+    sf::Vector2i m_cell;
+    sf::Vector2i m_previousCell;
+    sf::Vector2f m_facing;
+    float m_time;
 };
 
 #endif // OGNENNYOSTROV_GUARDIAN_H

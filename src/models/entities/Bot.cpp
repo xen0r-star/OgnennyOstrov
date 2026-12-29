@@ -43,36 +43,48 @@ namespace {
     }
 }
 
-Bot::Bot(const unsigned int seed, const BotType type) {
-    rng.seed(seed);
-    this->type = type;
+Bot::Bot(const unsigned int seed, const BotType type)
+    : m_type(type),
+      m_rng(seed),
+      m_target(nullptr),
+      m_targetInSmoke(false),
+      m_state(BotState::Patrol),
+      m_timeInState(0.f),
+      m_facing(0.f, 1.f),
+      m_trigger(false),
+      m_shotTimer(0.f),
+      m_hasPatrolPoint(false),
+      m_patrolTime(0.f),
+      m_pause(0.f),
+      m_nextPoint(0),
+      m_exploreDelay(0.f) {
     setWeapon(Weapons::indexOf(&Weapons::PISTOL));
 }
 
 void Bot::setTarget(const Character& newTarget, const bool smoke) {
-    target = &newTarget;
-    targetInSmoke = smoke;
+    m_target = &newTarget;
+    m_targetInSmoke = smoke;
 }
 
 void Bot::update(const sf::Time dt, const Map& map) {
-    if (target == nullptr) return;
-    if (type == BotType::Chaser && state == BotState::Patrol) hunt(target->getPosition(), map);
+    if (m_target == nullptr) return;
+    if (m_type == BotType::Chaser && m_state == BotState::Patrol) hunt(m_target->getPosition(), map);
 
     const float seconds = dt.asSeconds();
-    timeInState += seconds;
-    exploreDelay -= seconds;
-    trigger = false;
+    m_timeInState += seconds;
+    m_exploreDelay -= seconds;
+    m_trigger = false;
 
-    const bool seen = sees(*target, map, targetInSmoke);
-    if (seen) lastSeen = target->getPosition();
-    const float distance = length(target->getPosition() - getPosition());
+    const bool seen = sees(*m_target, map, m_targetInSmoke);
+    if (seen) m_lastSeen = m_target->getPosition();
+    const float distance = length(m_target->getPosition() - getPosition());
 
-    if (seen && isWeak() && state != BotState::Flee) {
-        danger = lastSeen;
+    if (seen && isWeak() && m_state != BotState::Flee) {
+        m_danger = m_lastSeen;
         changeState(BotState::Flee);
     }
 
-    switch (state) {
+    switch (m_state) {
         case BotState::Patrol:
             if (seen) changeState(BotState::Suspicious);
             else patrol(seconds, map);
@@ -88,97 +100,97 @@ void Bot::update(const sf::Time dt, const Map& map) {
         case BotState::Flee:       moveAway(RUN, BotState::Patrol, FLEE_TIME); break;
     }
 
-    setAimDirection(facing);
-    setTrigger(trigger);
+    setAimDirection(m_facing);
+    setTrigger(m_trigger);
     Character::update(dt, map);
 }
 
 void Bot::alert(const sf::Vector2f position) {
-    lastSeen = position;
-    danger = position;
+    m_lastSeen = position;
+    m_danger = position;
 
-    if (state == BotState::Patrol || state == BotState::Suspicious || state == BotState::Explore) {
+    if (m_state == BotState::Patrol || m_state == BotState::Suspicious || m_state == BotState::Explore) {
         changeState(BotState::Search);
     }
 }
 
 void Bot::hunt(const sf::Vector2f position, const Map& map) {
-    if (state == BotState::Chase || state == BotState::Shoot || state == BotState::Flee) return;
+    if (m_state == BotState::Chase || m_state == BotState::Shoot || m_state == BotState::Flee) return;
     if (isWeak()) return;
 
-    path = findPath(map, getPosition(), position);
-    nextPoint = 0;
-    lastSeen = position;
-    changeState(path.empty() ? BotState::Search : BotState::Hunt);
+    m_path = findPath(map, getPosition(), position);
+    m_nextPoint = 0;
+    m_lastSeen = position;
+    changeState(m_path.empty() ? BotState::Search : BotState::Hunt);
 }
 
 void Bot::explore(const sf::Vector2f chest, const Map& map) {
-    path = findPath(map, getPosition(), chest);
-    nextPoint = 0;
+    m_path = findPath(map, getPosition(), chest);
+    m_nextPoint = 0;
 
-    if (path.empty()) exploreDelay = EXPLORE_RETRY_TIME;
+    if (m_path.empty()) m_exploreDelay = EXPLORE_RETRY_TIME;
     else changeState(BotState::Explore);
 }
 
 void Bot::avoid(const sf::Vector2f guardian) {
-    if (state != BotState::Patrol && state != BotState::Explore) return;
+    if (m_state != BotState::Patrol && m_state != BotState::Explore) return;
 
-    danger = guardian;
+    m_danger = guardian;
     changeState(BotState::Avoid);
 }
 
 void Bot::patrol(const float dt, const Map& map) {
-    if (pause > 0.f) {
-        pause -= dt;
+    if (m_pause > 0.f) {
+        m_pause -= dt;
         stop();
         return;
     }
 
-    if (!hasPatrolPoint) {
-        hasPatrolPoint = pickPatrolPoint(map);
-        patrolTime = 0.f;
+    if (!m_hasPatrolPoint) {
+        m_hasPatrolPoint = pickPatrolPoint(map);
+        m_patrolTime = 0.f;
 
-        if (!hasPatrolPoint) {
-            pause = 0.5f;
+        if (!m_hasPatrolPoint) {
+            m_pause = 0.5f;
             return;
         }
     }
 
-    patrolTime += dt;
-    const bool arrived = length(patrolPoint - getPosition()) < ARRIVAL_DISTANCE;
-    const bool stuck = patrolTime > PATROL_TIME;
+    m_patrolTime += dt;
+    const bool arrived = length(m_patrolPoint - getPosition()) < ARRIVAL_DISTANCE;
+    const bool stuck = m_patrolTime > PATROL_TIME;
 
     if (arrived || stuck) {
-        hasPatrolPoint = false;
-        pause = randomBetween(0.5f, 2.f);
+        m_hasPatrolPoint = false;
+        m_pause = randomBetween(0.5f, 2.f);
         stop();
         return;
     }
 
-    moveTowards(patrolPoint, WALK);
+    moveTowards(m_patrolPoint, WALK);
 }
 
 void Bot::suspicious(const bool sees) {
     stop();
-    lookAt(lastSeen);
+    lookAt(m_lastSeen);
 
-    if (sees && timeInState > REACTION_TIME) changeState(BotState::Chase);
-    else if (!sees && timeInState > FORGET_TIME) changeState(BotState::Patrol);
+    if (sees && m_timeInState > REACTION_TIME) changeState(BotState::Chase);
+    else if (!sees && m_timeInState > FORGET_TIME) changeState(BotState::Patrol);
 }
 
 void Bot::chase(const bool sees, const float distance) {
-    moveTowards(lastSeen, RUN);
+    moveTowards(m_lastSeen, RUN);
 
     if (sees && distance < shootRange()) changeState(BotState::Shoot);
     else if (!sees) changeState(BotState::Search);
 }
 
 void Bot::shoot(const float dt, const bool sees, const float distance) {
-    lookAt(lastSeen);
+    lookAt(m_lastSeen);
 
     // Moving sideways makes him harder to hit and gets him out of wall corners
-    const bool left = static_cast<int>(timeInState / STRAFE_TIME) % 2 == 0;
-    const sf::Vector2f side(-facing.y, facing.x);
+    const bool left = static_cast<int>(m_timeInState / STRAFE_TIME) % 2 == 0;
+    const sf::Vector2f side(-m_facing.y, m_facing.x);
     setDirection(side * (left ? STRAFE : -STRAFE));
 
     if (!sees || distance > shootRange() * 1.2f) {
@@ -186,10 +198,10 @@ void Bot::shoot(const float dt, const bool sees, const float distance) {
         return;
     }
 
-    shotTimer -= dt;
-    if (timeInState > AIM_TIME && shotTimer <= 0.f) {
-        trigger = true;
-        shotTimer = SHOT_INTERVAL;
+    m_shotTimer -= dt;
+    if (m_timeInState > AIM_TIME && m_shotTimer <= 0.f) {
+        m_trigger = true;
+        m_shotTimer = SHOT_INTERVAL;
     }
 }
 
@@ -199,9 +211,9 @@ void Bot::search(const bool sees) {
         return;
     }
 
-    moveTowards(lastSeen, WALK);
+    moveTowards(m_lastSeen, WALK);
 
-    if (timeInState > SEARCH_TIME) changeState(BotState::Patrol);
+    if (m_timeInState > SEARCH_TIME) changeState(BotState::Patrol);
 }
 
 void Bot::followPath(const bool sees, const float speed) {
@@ -210,23 +222,23 @@ void Bot::followPath(const bool sees, const float speed) {
         return;
     }
 
-    const bool arrived = nextPoint >= path.size();
-    if (arrived || timeInState > HUNT_TIME) {
-        changeState(state == BotState::Hunt ? BotState::Search : BotState::Patrol);
+    const bool arrived = m_nextPoint >= m_path.size();
+    if (arrived || m_timeInState > HUNT_TIME) {
+        changeState(m_state == BotState::Hunt ? BotState::Search : BotState::Patrol);
         return;
     }
 
-    moveTowards(path[nextPoint], speed);
-    if (length(path[nextPoint] - getPosition()) < PATH_POINT_DISTANCE) ++nextPoint;
+    moveTowards(m_path[m_nextPoint], speed);
+    if (length(m_path[m_nextPoint] - getPosition()) < PATH_POINT_DISTANCE) ++m_nextPoint;
 }
 
 void Bot::moveAway(const float speed, const BotState after, const float duration) {
-    const sf::Vector2f away = getPosition() - danger;
+    const sf::Vector2f away = getPosition() - m_danger;
     const float distance = length(away);
-    const sf::Vector2f direction = distance > 0.001f ? away / distance : facing;
+    const sf::Vector2f direction = distance > 0.001f ? away / distance : m_facing;
 
     moveTowards(getPosition() + direction * 100.f, speed);
-    if (timeInState > duration) changeState(after);
+    if (m_timeInState > duration) changeState(after);
 }
 
 void Bot::moveTowards(const sf::Vector2f point, const float speedFactor) {
@@ -236,13 +248,13 @@ void Bot::moveTowards(const sf::Vector2f point, const float speedFactor) {
     }
 
     lookAt(point);
-    setDirection(facing * speedFactor);
+    setDirection(m_facing * speedFactor);
 }
 
 void Bot::lookAt(const sf::Vector2f point) {
     const sf::Vector2f toPoint = point - getPosition();
     const float distance = length(toPoint);
-    if (distance > 0.001f) facing = toPoint / distance;
+    if (distance > 0.001f) m_facing = toPoint / distance;
 }
 
 void Bot::stop() {
@@ -272,7 +284,7 @@ bool Bot::sees(const Character& target, const Map& map, const bool smoke) const 
     if (distance > VIEW_RANGE) return false;
 
     if (distance > FEEL_RANGE) {
-        if (dot(facing, toTarget / distance) < VIEW_COS) return false;
+        if (dot(m_facing, toTarget / distance) < VIEW_COS) return false;
         if (target.isHidden(map)) return false;
         if (smoke) return false;
     }
@@ -297,7 +309,7 @@ bool Bot::pickPatrolPoint(const Map& map) {
         }
 
         if (free) {
-            patrolPoint = point;
+            m_patrolPoint = point;
             return true;
         }
     }
@@ -305,11 +317,11 @@ bool Bot::pickPatrolPoint(const Map& map) {
 }
 
 float Bot::randomBetween(const float min, const float max) {
-    return std::uniform_real_distribution(min, max)(rng);
+    return std::uniform_real_distribution(min, max)(m_rng);
 }
 
 void Bot::changeState(const BotState newState) {
-    state = newState;
-    timeInState = 0.f;
-    hasPatrolPoint = false;
+    m_state = newState;
+    m_timeInState = 0.f;
+    m_hasPatrolPoint = false;
 }

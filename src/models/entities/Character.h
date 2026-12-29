@@ -18,34 +18,42 @@ public:
     // Has to be longer than the longest weapon
     static constexpr float WALL_PROBE_LENGTH = 260.f;
 
+    // Canonical form of Coplien
+    Character();
+    Character(const Character& other);
+    Character& operator=(const Character& other);
+    ~Character() override;
+
+    explicit Character(sf::Vector2f position);
+
     void update(sf::Time dt, const Map& map) override;
 
     void setDirection(sf::Vector2f newDirection);
     void setAimDirection(sf::Vector2f newAimDirection);
-    [[nodiscard]] const sf::Vector2f& getAimDirection() const { return aimDirection; }
-    [[nodiscard]] float getAimDistance() const { return aimDistance; }
+    [[nodiscard]] const sf::Vector2f& getAimDirection() const { return m_aimDirection; }
+    [[nodiscard]] float getAimDistance() const { return m_aimDistance; }
 
     // Index in the list of all weapons, -1 for bare hands
     void setWeapon(int index);
-    [[nodiscard]] int getWeapon() const { return weapon; }
+    [[nodiscard]] int getWeapon() const { return m_weapon; }
     [[nodiscard]] const Weapons::Weapon* getWeaponType() const;
 
     void setTrigger(bool held);
-    [[nodiscard]] bool isTriggerHeld() const { return triggerHeld; }
+    [[nodiscard]] bool isTriggerHeld() const { return m_triggerHeld; }
     [[nodiscard]] bool wantsToFire() const;
     [[nodiscard]] bool canFire() const;
     void onFired();
     void onDetonated(float cooldown);
     void startReload();
 
-    [[nodiscard]] int getAmmo() const { return weaponState.ammo; }
-    [[nodiscard]] bool isReloading() const { return weaponState.reload > 0.f; }
+    [[nodiscard]] int getAmmo() const { return m_weaponState.ammo; }
+    [[nodiscard]] bool isReloading() const { return m_weaponState.reload > 0.f; }
     [[nodiscard]] float getReloadProgress() const;
-    [[nodiscard]] float getShotAge() const { return shotAge; }
-    [[nodiscard]] int getShotCount() const { return shotCount; }
+    [[nodiscard]] float getShotAge() const { return m_shotAge; }
+    [[nodiscard]] int getShotCount() const { return m_shotCount; }
 
     // Distance to the first wall in the aim direction
-    [[nodiscard]] float getWallDistance() const { return wallDistance; }
+    [[nodiscard]] float getWallDistance() const { return m_wallDistance; }
 
     // Distance to the first wall, or maxDistance if there is none
     static float castRay(sf::Vector2f origin, sf::Vector2f direction, float maxDistance, const Map& map);
@@ -60,9 +68,9 @@ public:
 
     void reveal();
     void spot();
-    [[nodiscard]] bool isRevealed() const { return revealTime > 0.f; }
-    [[nodiscard]] bool justRevealed() const { return revealTime >= REVEAL_DURATION; }
-    [[nodiscard]] bool canBeSpotted() const { return spotCooldown <= 0.f; }
+    [[nodiscard]] bool isRevealed() const { return m_revealTime > 0.f; }
+    [[nodiscard]] bool justRevealed() const { return m_revealTime >= REVEAL_DURATION; }
+    [[nodiscard]] bool canBeSpotted() const { return m_spotCooldown <= 0.f; }
 
 private:
     static constexpr float HITBOX_RADIUS = 30.f;
@@ -77,21 +85,21 @@ private:
     [[nodiscard]] bool canWalkToNeighborCell(int cellX, int cellY, int dx, int dy, const Map& map) const;
     int floodFillCells(int startX, int startY, const Map& map, std::vector<char>& visited) const;
 
-    sf::Vector2f direction{0.f, 0.f};
-    sf::Vector2f aimDirection{0.f, 1.f};
-    float aimDistance = 0.f;
-    float wallDistance = WALL_PROBE_LENGTH;
+    sf::Vector2f m_direction;
+    sf::Vector2f m_aimDirection;
+    float m_aimDistance;
+    float m_wallDistance;
 
-    int weapon = -1;
-    Weapons::WeaponState weaponState;
-    bool triggerHeld = false;
-    bool triggerPressed = false;   // pressed but not used by a shot yet
-    float reloadDuration = 0.f;
-    float shotAge = NO_SHOT_YET;
-    int shotCount = 0;
+    int m_weapon;
+    Weapons::WeaponState m_weaponState;
+    bool m_triggerHeld;
+    bool m_triggerPressed;   // pressed but not used by a shot yet
+    float m_reloadDuration;
+    float m_shotAge;
+    int m_shotCount;
 
-    float revealTime = 0.f;
-    float spotCooldown = 0.f;
+    float m_revealTime;
+    float m_spotCooldown;
 };
 
 #endif // OGNENNYOSTROV_CHARACTER_H

@@ -14,26 +14,32 @@ namespace {
     constexpr unsigned int BUTTON_START = 7;
 }
 
+InputDevice::InputDevice()
+    : m_usingGamepad(false),
+      m_keyNavigation(false),
+      m_heldX(false),
+      m_heldY(false) {}
+
 void InputDevice::handleEvent(sf::Event& event, const bool playing) {
     detectDevice(event);
     convertToKeyboard(event, playing);
 
-    if (event.type == sf::Event::KeyPressed) keyNavigation = true;
-    if (event.type == sf::Event::MouseMoved || event.type == sf::Event::MouseButtonPressed) keyNavigation = false;
+    if (event.type == sf::Event::KeyPressed) m_keyNavigation = true;
+    if (event.type == sf::Event::MouseMoved || event.type == sf::Event::MouseButtonPressed) m_keyNavigation = false;
 }
 
 void InputDevice::detectDevice(const sf::Event& event) {
-    if (event.type == sf::Event::JoystickButtonPressed) usingGamepad = true;
+    if (event.type == sf::Event::JoystickButtonPressed) m_usingGamepad = true;
 
     // Z and R are the triggers, some gamepads do not rest them at 0
     if (event.type == sf::Event::JoystickMoved && std::abs(event.joystickMove.position) > AXIS_THRESHOLD &&
         event.joystickMove.axis != sf::Joystick::Z && event.joystickMove.axis != sf::Joystick::R) {
-        usingGamepad = true;
+        m_usingGamepad = true;
     }
 
     if (event.type == sf::Event::KeyPressed || event.type == sf::Event::MouseButtonPressed ||
         event.type == sf::Event::MouseMoved) {
-        usingGamepad = false;
+        m_usingGamepad = false;
     }
 }
 
@@ -76,7 +82,7 @@ sf::Keyboard::Key InputDevice::keyForAxis(const sf::Joystick::Axis axis, const f
     if (axis != sf::Joystick::X && axis != sf::Joystick::Y) return sf::Keyboard::Unknown;
 
     // The stick has to come back to the middle before it can press again
-    bool& held = axis == sf::Joystick::X ? heldX : heldY;
+    bool& held = axis == sf::Joystick::X ? m_heldX : m_heldY;
 
     if (std::abs(position) < STICK_RELEASED) {
         held = false;

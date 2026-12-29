@@ -40,11 +40,11 @@ namespace {
 }
 
 void World::interact() {
-    if (!openChestNear(player)) toggleNearestDoor();
+    if (!openChestNear(m_player)) toggleNearestDoor();
 }
 
 void World::toggleNearestDoor() {
-    const sf::Vector2f position = player.getPosition();
+    const sf::Vector2f position = m_player.getPosition();
     const int cellX = static_cast<int>(std::floor(position.x / TILE_STEP));
     const int cellY = static_cast<int>(std::floor(position.y / TILE_STEP));
 
@@ -53,12 +53,12 @@ void World::toggleNearestDoor() {
     int doorY = 0;
     float bestDistance = DOOR_REACH * DOOR_REACH;
 
-    for (int y = std::max(cellY - 1, 0); y <= std::min(cellY + 1, map.height - 1); ++y) {
-        for (int x = std::max(cellX - 1, 0); x <= std::min(cellX + 1, map.width - 1); ++x) {
+    for (int y = std::max(cellY - 1, 0); y <= std::min(cellY + 1, m_map.height - 1); ++y) {
+        for (int x = std::max(cellX - 1, 0); x <= std::min(cellX + 1, m_map.width - 1); ++x) {
             const float distance = squaredDistance(tileCenter(x, y), position);
             if (distance >= bestDistance) continue;
 
-            for (GameMap::Tile& tile : map.cells[y][x].layers) {
+            for (GameMap::Tile& tile : m_map.cells[y][x].layers) {
                 const bool isDoor = sameTexture(tile.texture, Tiles::WALL_DOORWAY_CLOSE.texture) ||
                                     sameTexture(tile.texture, Tiles::WALL_DOORWAY_OPEN.texture);
                 if (!isDoor) continue;
@@ -77,32 +77,32 @@ void World::toggleNearestDoor() {
     const GameMap::Texture previous = door->texture;
     const bool isOpen = sameTexture(previous, Tiles::WALL_DOORWAY_OPEN.texture);
     door->texture = isOpen ? Tiles::WALL_DOORWAY_CLOSE.texture : Tiles::WALL_DOORWAY_OPEN.texture;
-    MapGenerator::buildCellCollision(map, doorX, doorY);
+    MapGenerator::buildCellCollision(m_map, doorX, doorY);
 
     // Somebody is in the way, so the door goes back to its previous state
     if (!hasRoomForEverybody()) {
         door->texture = previous;
-        MapGenerator::buildCellCollision(map, doorX, doorY);
+        MapGenerator::buildCellCollision(m_map, doorX, doorY);
     }
 }
 
 bool World::hasRoomForEverybody() {
-    for (const Opponent& opponent : opponents) {
-        if (!Character::canStandAt(opponent.bot.getPosition(), map)) return false;
+    for (const Opponent& opponent : m_opponents) {
+        if (!Character::canStandAt(opponent.bot.getPosition(), m_map)) return false;
     }
 
-    for (const Guardian& guardian : guardians) {
-        if (!Character::canStandAt(guardian.getPosition(), map)) return false;
+    for (const Guardian& guardian : m_guardians) {
+        if (!Character::canStandAt(guardian.getPosition(), m_map)) return false;
     }
 
-    return unstick(player, map);
+    return unstick(m_player, m_map);
 }
 
 bool World::openChestNear(Character& character) {
     GameMap::Chest* nearest = nullptr;
     float bestDistance = CHEST_REACH * CHEST_REACH;
 
-    for (GameMap::Chest& chest : map.chests) {
+    for (GameMap::Chest& chest : m_map.chests) {
         if (chest.opened) continue;
 
         const float distance = squaredDistance(tileCenter(chest.x, chest.y), character.getPosition());
@@ -114,7 +114,7 @@ bool World::openChestNear(Character& character) {
 
     if (nearest == nullptr) return false;
 
-    for (GameMap::Tile& tile : map.cells[nearest->y][nearest->x].layers) {
+    for (GameMap::Tile& tile : m_map.cells[nearest->y][nearest->x].layers) {
         if (sameTexture(tile.texture, Tiles::OBJECT_CLOSED_CHEST.texture)) {
             tile.texture = Tiles::OBJECT_OPEN_CHEST.texture;
         }
@@ -122,7 +122,7 @@ bool World::openChestNear(Character& character) {
 
     nearest->opened = true;
     character.setWeapon(nearest->weapon);
-    MapGenerator::buildCellCollision(map, nearest->x, nearest->y);
+    MapGenerator::buildCellCollision(m_map, nearest->x, nearest->y);
 
     return true;
 }

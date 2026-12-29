@@ -25,12 +25,12 @@ namespace {
 }
 
 MapView::MapView() {
-    if (!texture.loadFromFile("assets/textures/map.png")) {
+    if (!m_texture.loadFromFile("assets/textures/map.png")) {
         std::cerr << "Failed to load assets/textures/map.png\n";
         return;
     }
 
-    texture.setSmooth(true);
+    m_texture.setSmooth(true);
 }
 
 void MapView::drawGround(sf::RenderWindow& window, const Map& map) const {
@@ -55,7 +55,7 @@ void MapView::drawTile(sf::RenderWindow& window, const GameMap::Tile& tile, cons
 
     const auto& [offsetX, offsetY, scale, rotation] = tile.modifier;
 
-    sf::Sprite sprite(texture, rect);
+    sf::Sprite sprite(m_texture, rect);
     sprite.setRotation(static_cast<float>(rotation));
     sprite.setOrigin(TEXTURE_TILE_SIZE / 2.f, TEXTURE_TILE_SIZE / 2.f);
     sprite.setScale(scale * TEXTURE_SCALE, scale * TEXTURE_SCALE);

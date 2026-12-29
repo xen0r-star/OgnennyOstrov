@@ -9,13 +9,10 @@
 namespace GameMap {
     // Position of a tile in map.png
     struct Texture {
-        int col = 0;
-        int row = 0;
+        int col;
+        int row;
 
-        explicit constexpr Texture(const int col = 0, const int row = 0) {
-            this->col = col;
-            this->row = row;
-        }
+        explicit constexpr Texture(const int col = 0, const int row = 0) : col(col), row(row) {}
     };
 
     bool sameTexture(const Texture& a, const Texture& b);
@@ -35,19 +32,15 @@ namespace GameMap {
     };
 
     struct Tile {
-        Texture texture = Texture();
-        int zIndex = ZIndex::LAYER_0;
+        Texture texture;
+        int zIndex;
         Modifier modifier;
 
         explicit constexpr Tile(
             const Texture texture = Texture(),
             const int zIndex = ZIndex::LAYER_0,
             const Modifier modifier = Modifier()
-        ) {
-            this->texture = texture;
-            this->zIndex = zIndex;
-            this->modifier = modifier;
-        }
+        ) : texture(texture), zIndex(zIndex), modifier(modifier) {}
     };
 
     // Circle where a character is hidden, like a bush

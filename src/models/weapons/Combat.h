@@ -79,6 +79,8 @@ public:
     static constexpr float THROW_MIN_DISTANCE = 80.f;
     static constexpr std::size_t MAX_EFFECTS = 900;
 
+    Combat();
+
     // Duration of the attack in seconds, the animation uses it too
     static float meleeDuration(const Weapons::Weapon& weapon);
 
@@ -93,11 +95,11 @@ public:
 
     [[nodiscard]] bool smokeBetween(sf::Vector2f from, sf::Vector2f to) const;
 
-    [[nodiscard]] const std::vector<Projectile>& projectiles() const { return projectileList; }
-    [[nodiscard]] const std::vector<Effect>& effects() const { return effectList; }
-    [[nodiscard]] const std::vector<Placed>& placed() const { return placedList; }
-    [[nodiscard]] const std::vector<Blast>& blasts() const { return blastList; }
-    [[nodiscard]] const std::vector<MeleeHit>& meleeHits() const { return meleeList; }
+    [[nodiscard]] const std::vector<Projectile>& projectiles() const { return m_projectileList; }
+    [[nodiscard]] const std::vector<Effect>& effects() const { return m_effectList; }
+    [[nodiscard]] const std::vector<Placed>& placed() const { return m_placedList; }
+    [[nodiscard]] const std::vector<Blast>& blasts() const { return m_blastList; }
+    [[nodiscard]] const std::vector<MeleeHit>& meleeHits() const { return m_meleeList; }
 
 private:
     // Place of the muzzle from the center of the character
@@ -107,14 +109,14 @@ private:
         bool blocked = false;
     };
 
-    std::vector<Projectile> projectileList;
-    std::vector<Effect> effectList;
-    std::vector<Placed> placedList;
-    std::vector<Blast> blastList;
-    std::vector<MeleeHit> meleeList;
-    sf::Vector2f playerPosition;
-    float shakeAmount = 0.f;
-    std::mt19937 rng{std::random_device{}()};
+    std::vector<Projectile> m_projectileList;
+    std::vector<Effect> m_effectList;
+    std::vector<Placed> m_placedList;
+    std::vector<Blast> m_blastList;
+    std::vector<MeleeHit> m_meleeList;
+    sf::Vector2f m_playerPosition;
+    float m_shakeAmount;
+    std::mt19937 m_rng;
 
     float uniform(float low, float high);
     Effect makeEffect(EffectKind kind, sf::Vector2f position, float radius, float duration);

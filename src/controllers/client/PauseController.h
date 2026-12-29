@@ -15,13 +15,15 @@ enum class PauseAction {
 
 class PauseController {
 public:
+    PauseController();
+
     PauseAction handleEvent(const sf::Event& event, const sf::RenderWindow& window);
     void reset();
 
-    [[nodiscard]] int getSelection() const { return selection; }
+    [[nodiscard]] int getSelection() const { return m_selection; }
 
 private:
-    int selection = 0;
+    int m_selection;
 };
 
 #endif // OGNENNYOSTROV_PAUSECONTROLLER_H

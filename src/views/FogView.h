@@ -16,6 +16,8 @@ public:
     static constexpr int FOG_GREEN = 10;
     static constexpr int FOG_BLUE = 18;
 
+    FogView();
+
     void draw(sf::RenderWindow& window, const sf::Vector2f& worldFocus);
 
 private:
@@ -26,10 +28,10 @@ private:
     static sf::Vector2f point(float r, float angle);
     static sf::Color color(int alpha);
 
-    sf::VertexArray vertices;
+    sf::VertexArray m_vertices;
     // The fog is only built again when the window size changes
-    float builtForWidth = 0.f;
-    float builtForHeight = 0.f;
+    float m_builtForWidth;
+    float m_builtForHeight;
 };
 
 #endif // OGNENNYOSTROV_FOGVIEW_H

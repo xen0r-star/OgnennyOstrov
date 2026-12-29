@@ -14,11 +14,11 @@ namespace {
 }
 
 OptionsView::OptionsView() {
-    if (!spriteSheet.loadFromFile("assets/textures/player.png")) {
+    if (!m_spriteSheet.loadFromFile("assets/textures/player.png")) {
         std::cerr << "Cannot load assets/textures/player.png" << std::endl;
     }
 
-    spriteSheet.setSmooth(true);
+    m_spriteSheet.setSmooth(true);
 }
 
 sf::FloatRect OptionsView::previousArea(const Row row, const sf::Vector2f center) {
@@ -51,17 +51,17 @@ void OptionsView::draw(
     drawText(window, font, "Luminosité", 24, c.x, c.y - 185);
     drawButton(window, font, previousArea(BRIGHTNESS, c), "-");
     drawButton(window, font, nextArea(BRIGHTNESS, c), "+");
-    drawText(window, font, std::to_string(settings.brightness) + " %", 30, c.x, c.y - 137);
+    drawText(window, font, std::to_string(settings.getBrightness()) + " %", 30, c.x, c.y - 137);
 
     drawText(window, font, "Son", 24, c.x, c.y - 75);
     drawButton(window, font, previousArea(VOLUME, c), "-");
     drawButton(window, font, nextArea(VOLUME, c), "+");
-    drawText(window, font, std::to_string(settings.volume) + " %", 30, c.x, c.y - 27);
+    drawText(window, font, std::to_string(settings.getVolume()) + " %", 30, c.x, c.y - 27);
 
     drawText(window, font, "Personnage", 24, c.x, c.y + 35);
     drawButton(window, font, previousArea(CHARACTER, c), "<");
     drawButton(window, font, nextArea(CHARACTER, c), ">");
-    drawCharacter(window, settings.character);
+    drawCharacter(window, settings.getCharacter());
 
     drawButton(window, font, backArea(c), "Retour", showSelection && selection == BACK);
 
@@ -69,12 +69,12 @@ void OptionsView::draw(
 }
 
 void OptionsView::drawCharacter(sf::RenderWindow& window, const int character) const {
-    if (spriteSheet.getSize().x == 0) return;
+    if (m_spriteSheet.getSize().x == 0) return;
 
     const sf::Vector2f c = windowCenter(window);
     const sf::IntRect frame(character * CHARACTER_SIZE, 0, CHARACTER_SIZE, CHARACTER_SIZE);
 
-    sf::Sprite sprite(spriteSheet, frame);
+    sf::Sprite sprite(m_spriteSheet, frame);
     sprite.setOrigin(CHARACTER_SIZE / 2.f, CHARACTER_SIZE / 2.f);
     sprite.setScale(PREVIEW_SIZE / CHARACTER_SIZE, PREVIEW_SIZE / CHARACTER_SIZE);
     sprite.setPosition(c.x, c.y + 98);
